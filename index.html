@@ -5728,9 +5728,10 @@ function ensurePartialCopyBar(){
         '<button type="button" id="partialCopyRunBtn" style="padding:6px 14px;font-size:12px;font-weight:bold;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer">実行</button>' +
         '<button type="button" id="partialCopyCancelBtn" style="padding:6px 10px;font-size:12px;font-weight:bold;background:transparent;color:inherit;border:1px solid var(--sidebar-border,#cbd5e1);border-radius:6px;cursor:pointer">キャンセル</button>';
     document.body.appendChild(bar);
-    // ボタンを押しても選択が外れないようにする
+    // マウス操作のときだけ、ボタンを押しても選択が外れないようにする
+    // ※touchstart で preventDefault するとタッチ端末では click が発火しなくなるので使わない
+    //   （選択範囲は rememberPartialCopyRange で自前に覚えているので、タッチでは不要）
     bar.addEventListener('mousedown', ev => ev.preventDefault());
-    bar.addEventListener('touchstart', ev => { if(ev.cancelable) ev.preventDefault(); }, { passive:false });
     document.getElementById('partialCopyRunBtn').addEventListener('click', runPartialCopy);
     document.getElementById('partialCopyCancelBtn').addEventListener('click', () => endPartialCopyMode());
     return bar;
