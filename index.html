@@ -421,6 +421,10 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
     <button type="button" id="linenumCopyBtn" class="linenum-tool-item" onclick="c()" style="width:58px;padding:5px 0;font-size:10px;font-weight:bold;line-height:1.15;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:normal;text-align:center;touch-action:none" title="エディタの内部装飾タグを除去し、きれいなプレーンテキスト文章にしてコピー">
       特殊コピー
     </button>
+    <!-- 部分特殊コピー：押す→範囲を選択→［実行］で、選んだ部分だけをプレーンテキストでコピー -->
+    <button type="button" id="linenumPartialCopyBtn" class="linenum-tool-item" onclick="togglePartialCopyMode()" style="width:58px;padding:5px 0;font-size:10px;font-weight:bold;line-height:1.15;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:normal;text-align:center;touch-action:none" title="押したあとに範囲を選択し、［実行］で選んだ部分だけをプレーンテキストにしてコピー">
+      部分<br>特殊コピー
+    </button>
     <!-- 検出と変換 ▾ -->
     <div id="detectContainer" class="linenum-tool-item" style="position:relative;width:58px;touch-action:none">
       <button type="button" id="detectBtn" onclick="toggleDetectMenu(event)" style="width:58px;padding:3.5px 1px;font-size:9.5px;font-weight:bold;line-height:1.15;letter-spacing:-0.4px;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:1px;touch-action:none" title="検出と変換メニュー">
@@ -563,6 +567,7 @@ const APP_REVISIONS = [
     { n: 42, date: '2026-10-08', text: '機能追加：開フォルダ内置換・開フォルダ内検索のバーに「対象: フォルダ名／ノート名」の表示を追加（既存の置換・検索処理は変更せず、表示のみ）' },
     { n: 43, date: '2026-10-08', text: '仕様変更：開フォルダ内置換は、編集画面（ノートを開いている時）は開いているノート1枚だけを対象に変更。フォルダ全体の置換は棚（フォルダ一覧）の画面から行う' },
     { n: 44, date: '2026-10-12', text: '機能追加：「検出と変換」の下に「ノート分割」ボタンを追加。分けたい位置で「ここに境界を入れる」を押すと「◆◇◆◇ここで分割◆◇◆◇」の1行が入り、「分割を実行」で境界ごとに新しいノート（元の名前 (1)(2)…）を元ノートの直後に作成。元のノートは変更しない／保存失敗時は追加分を全て取り消す／行全体が目印と完全一致した場合のみ境界扱い／中身が空になる区切りは無視' },
+    { n: 45, date: '2026-11-27', text: '機能追加：右側ツールバーの「特殊コピー」の下に「部分特殊コピー」ボタンを追加。押す→範囲を選択→画面下の［実行］で、選んだ部分だけを特殊コピーと同じ変換（装飾・マーク除去）でコピー。既存の「特殊コピー」（全文）は変更なし' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -5707,6 +5712,108 @@ function c(){
     navigator.clipboard.writeText(t).then(()=>alert('✨ 特殊コピー（プレーンコード化）：\n装飾タグやマークを除去したプレーンテキストをコピーしました！'));
 }
 
+/* 部分特殊コピー：ボタンを押す → 範囲を選択 → ［実行］ で、選んだ部分だけを特殊コピー（c() と同じ変換）。
+   モード中は選択のたびに範囲を自前で覚えるので、［実行］を押した瞬間に選択が外れても大丈夫。 */
+let partialCopyMode = false;
+let partialCopyRange = null;
+
+function ensurePartialCopyBar(){
+    let bar = document.getElementById('partialCopyBar');
+    if(bar) return bar;
+    bar = document.createElement('div');
+    bar.id = 'partialCopyBar';
+    bar.style.cssText = 'display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9500;align-items:center;gap:8px;padding:8px 10px;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);font-size:12px;font-weight:bold;max-width:calc(100vw - 24px);box-sizing:border-box;user-select:none';
+    bar.innerHTML =
+        '<span id="partialCopyMsg">範囲を選択して［実行］を押してください</span>' +
+        '<button type="button" id="partialCopyRunBtn" style="padding:6px 14px;font-size:12px;font-weight:bold;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer">実行</button>' +
+        '<button type="button" id="partialCopyCancelBtn" style="padding:6px 10px;font-size:12px;font-weight:bold;background:transparent;color:inherit;border:1px solid var(--sidebar-border,#cbd5e1);border-radius:6px;cursor:pointer">キャンセル</button>';
+    document.body.appendChild(bar);
+    // ボタンを押しても選択が外れないようにする
+    bar.addEventListener('mousedown', ev => ev.preventDefault());
+    bar.addEventListener('touchstart', ev => { if(ev.cancelable) ev.preventDefault(); }, { passive:false });
+    document.getElementById('partialCopyRunBtn').addEventListener('click', runPartialCopy);
+    document.getElementById('partialCopyCancelBtn').addEventListener('click', () => endPartialCopyMode());
+    return bar;
+}
+
+function rememberPartialCopyRange(){
+    if(!partialCopyMode) return;
+    let sel = window.getSelection();
+    if(!sel || sel.rangeCount === 0 || sel.isCollapsed) return;   // 選択が消えても直前の範囲は残す
+    if(!e.contains(sel.anchorNode) || !e.contains(sel.focusNode)) return;
+    partialCopyRange = sel.getRangeAt(0).cloneRange();
+}
+
+function setPartialCopyMsg(text, warn){
+    let m = document.getElementById('partialCopyMsg');
+    if(!m) return;
+    m.textContent = text;
+    m.style.color = warn ? '#dc2626' : '';
+}
+
+function startPartialCopyMode(){
+    partialCopyMode = true;
+    partialCopyRange = null;
+    ensurePartialCopyBar().style.display = 'flex';
+    setPartialCopyMsg('範囲を選択して［実行］を押してください');
+    let btn = document.getElementById('linenumPartialCopyBtn');
+    if(btn){ btn.style.background = '#2563eb'; btn.style.color = '#fff'; }
+    document.addEventListener('selectionchange', rememberPartialCopyRange);
+    rememberPartialCopyRange();   // すでに選択中ならそれを採用
+}
+
+function endPartialCopyMode(){
+    partialCopyMode = false;
+    partialCopyRange = null;
+    document.removeEventListener('selectionchange', rememberPartialCopyRange);
+    let bar = document.getElementById('partialCopyBar');
+    if(bar) bar.style.display = 'none';
+    let btn = document.getElementById('linenumPartialCopyBtn');
+    if(btn){ btn.style.background = 'var(--paper-bg,#ffffff)'; btn.style.color = 'var(--text-color,#000000)'; }
+}
+
+function togglePartialCopyMode(){
+    if(partialCopyMode) endPartialCopyMode();
+    else startPartialCopyMode();
+}
+
+function runPartialCopy(){
+    if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
+    rememberPartialCopyRange();
+    let range = partialCopyRange;
+    if(!range || range.collapsed || !e.contains(range.startContainer) || !e.contains(range.endContainer)){
+        setPartialCopyMsg('範囲が選択されていません。文章を選択してから［実行］を押してください', true);
+        return;
+    }
+    let box = document.createElement('div');
+    box.appendChild(range.cloneContents());
+    let t = getStoryPlainText(box.innerHTML);
+    if(!t){
+        setPartialCopyMsg('選択範囲にコピーできる文字がありません', true);
+        return;
+    }
+    let done = () => { endPartialCopyMode(); alert('✨ 部分特殊コピー：\n選択した部分を、装飾タグやマークを除去したプレーンテキストでコピーしました！'); };
+    let fail = () => {
+        // クリップボードAPIが使えない環境向けのフォールバック
+        try{
+            let ta = document.createElement('textarea');
+            ta.value = t;
+            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+            document.body.appendChild(ta);
+            ta.focus(); ta.select();
+            let ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            if(ok){ done(); return; }
+        }catch(err){}
+        setPartialCopyMsg('コピーに失敗しました（この環境ではコピー不可）', true);
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(t).then(done, fail);
+    }else{
+        fail();
+    }
+}
+
 // 現在のカーソル（キャレット）自身の矩形を返す。取れない場合は null。
 // ※以前は「カーソルがある段落(行)全体」の矩形を基準にしていたため、
 //   画面より長い段落の中で入力すると「段落の先頭へ上げる／末尾へ下げる」を交互に繰り返し、
@@ -6391,6 +6498,12 @@ function getLinenumItemInfo(el){
             icon: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
         };
     }
+    if(id === 'linenumPartialCopyBtn'){
+        return {
+            name: '部分特殊コピー',
+            icon: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+        };
+    }
     if(id === 'detectContainer' || id === 'detectBtn'){
         return {
             name: '検出と変換',
@@ -6690,7 +6803,7 @@ function initToolDragAndDrop(){
 }
 
 /* 右側固定ツールバー（ワープ・紙の色・横の数・特殊コピー・検出・空白色）の並び替え・指なぞりドラッグ＆ドロップ機能 */
-const defaultLinenumToolOrder = ['linenumWarpGroup', 'linenumPaperColorBtn', 'colsBtn', 'linenumCopyBtn', 'detectContainer', 'noteSplitBtn'];
+const defaultLinenumToolOrder = ['linenumWarpGroup', 'linenumPaperColorBtn', 'colsBtn', 'linenumCopyBtn', 'linenumPartialCopyBtn', 'detectContainer', 'noteSplitBtn'];
 // 空白色・管理者用()変換は、ワープや検出などと隔離してツールバーの一番下に固定（並べ替え対象外）
 const pinnedLinenumToolIds = ['spColBtn', 'adminAutoConvertBtn'];
 
@@ -6706,7 +6819,9 @@ function getLinenumToolOrder(){
                 defaultLinenumToolOrder.forEach(id => {
                     if(!set.has(id)){
                         // 新ボタン「ノート分割」は、保存済みの並びがあっても「検出と変換」の直下に出す
-                        let at = (id === 'noteSplitBtn') ? full.indexOf('detectContainer') : -1;
+                        // 新ボタン「部分特殊コピー」は、保存済みの並びがあっても「特殊コピー」の直下に出す
+                        let at = (id === 'noteSplitBtn') ? full.indexOf('detectContainer')
+                               : (id === 'linenumPartialCopyBtn') ? full.indexOf('linenumCopyBtn') : -1;
                         if(at >= 0) full.splice(at + 1, 0, id);
                         else full.push(id);
                     }
