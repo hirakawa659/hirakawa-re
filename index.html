@@ -219,6 +219,31 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
 .h button:hover, .h .tool-item:hover{opacity:0.8}
 .h button:active, .h .tool-item:active{opacity:0.6}
 #tool_sb,#tool_sb:hover,#tool_sb:active,#tool_sb:focus,#tool_sb:focus-visible{background:transparent!important;outline:none!important;border:none!important;box-shadow:none!important}
+
+/* ===== TATE: 縦書きモード（body.tate のときだけ有効。マス目なし） ===== */
+body.tate #colsBtn{display:none!important}
+:root{--ls:32px;--vlines:36}
+body.tate .m{writing-mode:vertical-rl;display:block;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;padding:0 0 0 40vw;scrollbar-gutter:auto}
+body.tate #editorCanvasRow .m{align-items:initial}
+body.tate #w{writing-mode:vertical-rl;display:block;width:max-content;min-width:100%;height:calc(var(--cs)*var(--cols));min-height:0;contain:none;overflow-x:visible;overflow-y:clip}
+body.tate #w::after{display:none}
+body.tate #e{writing-mode:vertical-rl;display:block!important;flex-grow:0;width:100%;height:calc(var(--cs)*(var(--cols) + 0.3))!important;min-height:0!important;background-image:repeating-linear-gradient(to left,transparent 0,transparent calc(var(--ls)*var(--vlines) - 1px),var(--grid-color) calc(var(--ls)*var(--vlines) - 1px),var(--grid-color) calc(var(--ls)*var(--vlines)))!important;background-size:auto!important;background-repeat:no-repeat!important;background-position:0 0!important}
+body.tate #e div,body.tate #e p{min-height:0!important;height:auto!important;width:auto!important;min-width:var(--ls)!important;line-height:var(--ls)!important;text-align:start!important}
+
+/* ===== TATE: 字数・行数の選択リスト（上下が見切れて「まだ続きがある」と分かる） ===== */
+.sp-picker{position:relative;flex:1;min-width:0;width:100%}
+.sp-list{height:198px;overflow-y:auto;overflow-x:hidden;border:1px solid #94a3b8;border-radius:8px;background:#fff;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:y proximity;outline:none;scrollbar-width:none}
+.sp-list::-webkit-scrollbar{display:none}
+.sp-item{height:36px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:bold;color:#475569;cursor:pointer;scroll-snap-align:center;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.sp-item.sel{background:#dbeafe;color:#1d4ed8;border-radius:6px;margin:0 4px}
+.sp-fade{position:absolute;left:1px;right:1px;height:44px;pointer-events:none;opacity:0;transition:opacity .15s}
+.sp-fade-top{top:1px;background:linear-gradient(#fff 15%,rgba(255,255,255,0));border-radius:7px 7px 0 0}
+.sp-fade-bottom{bottom:1px;background:linear-gradient(rgba(255,255,255,0),#fff 85%);border-radius:0 0 7px 7px}
+.sp-fade::after{position:absolute;left:50%;transform:translateX(-50%);font-size:10px;color:#64748b}
+.sp-fade-top::after{content:'▲ もっと上';top:3px}
+.sp-fade-bottom::after{content:'▼ もっと下';bottom:3px}
+.sp-picker.more-top .sp-fade-top{opacity:1}
+.sp-picker.more-bottom .sp-fade-bottom{opacity:1}
 </style></head>
 <body class="sp-color-off">
 <div class="h">
@@ -240,6 +265,7 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
   </svg>
 </button>
 <button id="tool_save_txt" class="tool-item" onclick="saveAsTxt()" style="background:transparent;border:none;color:#166534;font-weight:bold;white-space:nowrap;padding:2px 4px;font-size:11px" title="現在の紙を.txtファイルとして保存">.txt保存</button>
+<button id="tool_save_docx" class="tool-item" onclick="saveAsDocx()" style="background:transparent;border:none;color:#1d4ed8;font-weight:bold;white-space:nowrap;padding:2px 4px;font-size:11px;line-height:1.15;text-align:center" title="現在の紙をWord(.docx)で保存（A4横・縦書き・文字数×行数・ページ番号左下）">Word<br>保存</button>
 <button id="tool_rep" class="tool-item" onclick="tgRep()" style="background:transparent;border:none;color:#92400e;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="検索・置換バー">開フォルダ内<br>置換</button>
 <button id="tool_search_folder" class="tool-item" onclick="toggleFolderSearchBar()" style="background:transparent;border:none;color:#0369a1;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="現在開いているフォルダ内やノート内の語句を検索">開フォルダ内<br>検索</button>
 <button id="tool_selcount" class="tool-item" onclick="tgSelCount()" style="background:transparent;border:none;color:#1e40af;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="文字選択時の文字数ポップアップ（5秒間）のON/OFF">選択文字数<br>ON</button>
@@ -417,6 +443,10 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
     <button type="button" id="colsBtn" class="linenum-tool-item" onclick="openColsModal(f, event)" style="width:58px;padding:4px 0;font-size:10.5px;font-weight:bold;line-height:1.15;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:normal;text-align:center;touch-action:none" title="横の文字数を設定">
       横の数<br><span style="font-size:11.5px;font-weight:bold;color:inherit">20字</span><span style="font-size:9px;line-height:1;margin-left:1px">▾</span>
     </button>
+    <!-- 縦書き -->
+    <button type="button" id="tateBtn" class="linenum-tool-item" onclick="openTateModal(event)" style="width:58px;padding:4px 0;font-size:10.5px;font-weight:bold;line-height:1.15;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:normal;text-align:center;touch-action:none" title="縦書き（A4横・Word保存向け）のON/OFFと行数">
+      縦書き<br><span style="font-size:11.5px;font-weight:bold;color:inherit">OFF</span><span style="font-size:9px;line-height:1;margin-left:1px">▾</span>
+    </button>
     <!-- 特殊コピー -->
     <button type="button" id="linenumCopyBtn" class="linenum-tool-item" onclick="c()" style="width:58px;padding:5px 0;font-size:10px;font-weight:bold;line-height:1.15;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:5px;cursor:pointer;white-space:normal;text-align:center;touch-action:none" title="エディタの内部装飾タグを除去し、きれいなプレーンテキスト文章にしてコピー">
       特殊コピー
@@ -454,6 +484,253 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
 </div>
 </div>
 </div>
+<script>
+/* ===== TATE: Word(.docx)生成（A4横・縦書き・字数×行数・ページ番号左下） ===== */
+/* ===== Word(.docx) 生成：外部ライブラリなし。A4横・縦書き(tbRl)・文字グリッド(字数×行数)・ページ番号左下 ===== */
+const TATE_PW = 16838, TATE_PH = 11906;      // A4横 (twips)  297mm x 210mm
+const TATE_MARGIN_MIN = 1134;                // 余白の下限 20mm
+const TATE_FONT = '游明朝';
+
+function tateGeometry(chars, lines){
+  chars = Math.max(10, Math.min(80, Math.round(chars) || 40));
+  lines = Math.max(10, Math.min(80, Math.round(lines) || 36));
+  // 文字サイズ(pt)：chars字が縦方向(210mm)に収まる最大(0.5pt刻み・最大12pt)
+  let fsPt = Math.floor(((TATE_PH - 2*TATE_MARGIN_MIN - 30) / chars / 20) * 2) / 2;
+  fsPt = Math.max(6, Math.min(12, fsPt));
+  const pitch = Math.round(fsPt * 20);                         // 字送り(twips)＝文字サイズ
+  const vm = Math.floor((TATE_PH - chars*pitch - 30) / 2);     // 上下余白（行の長さ＝chars字＋端数30tw）
+  const lp = Math.floor((TATE_PW - 2*TATE_MARGIN_MIN - 30) / lines); // 行送り(twips)
+  const hm = Math.floor((TATE_PW - lines*lp - 30) / 2);        // 左右余白
+  return {chars, lines, fsPt, pitch, vm, hm, lp};
+}
+
+function tateXmlEsc(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function tateClean(s){
+  return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'');
+}
+function tateNormalizeText(text){
+  text = tateClean(String(text||'')).replace(/\r\n?/g,'\n');
+  const arr = text.split('\n');
+  while(arr.length > 1 && arr[arr.length-1].replace(/[ \u3000\t]/g,'') === '') arr.pop();
+  return arr;
+}
+
+const TATE_NS =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+  'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+const TATE_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+
+function tateParagraph(item){
+  const line = (typeof item === 'string') ? item : item.t;
+  const pPr = (typeof item === 'object' && item.pb) ? '<w:pPr><w:pageBreakBefore/></w:pPr>' : '';
+  if(line === '') return pPr ? '<w:p>' + pPr + '</w:p>' : '<w:p/>';
+  const parts = line.split('\t').map(t => t === '' ? '' : '<w:t xml:space="preserve">' + tateXmlEsc(t) + '</w:t>');
+  return '<w:p>' + pPr + '<w:r>' + parts.join('<w:tab/>') + '</w:r></w:p>';
+}
+
+function tateDocumentXml(lines, g){
+  const body = lines.map(tateParagraph).join('');
+  const sect =
+    '<w:sectPr>' +
+      '<w:footerReference w:type="default" r:id="rId1"/>' +
+      '<w:pgSz w:w="' + TATE_PW + '" w:h="' + TATE_PH + '" w:orient="landscape"/>' +
+      '<w:pgMar w:top="' + g.vm + '" w:right="' + g.hm + '" w:bottom="' + g.vm + '" w:left="' + g.hm +
+        '" w:header="567" w:footer="567" w:gutter="0"/>' +
+      '<w:cols w:space="720"/>' +
+      '<w:textDirection w:val="tbRl"/>' +
+      '<w:docGrid w:type="linesAndChars" w:linePitch="' + g.lp + '" w:charSpace="0"/>' +
+    '</w:sectPr>';
+  return TATE_XML + '<w:document ' + TATE_NS + '><w:body>' + body + sect + '</w:body></w:document>';
+}
+
+function tateStylesXml(g){
+  const sz = Math.round(g.fsPt * 2);
+  return TATE_XML + '<w:styles ' + TATE_NS + '>' +
+    '<w:docDefaults>' +
+      '<w:rPrDefault><w:rPr>' +
+        '<w:rFonts w:ascii="' + TATE_FONT + '" w:hAnsi="' + TATE_FONT + '" w:eastAsia="' + TATE_FONT + '" w:cs="' + TATE_FONT + '"/>' +
+        '<w:kern w:val="0"/><w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>' +
+        '<w:lang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/>' +
+      '</w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr>' +
+        '<w:widowControl w:val="0"/><w:kinsoku w:val="0"/><w:wordWrap w:val="0"/><w:overflowPunct w:val="0"/>' +
+        '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>' +
+        '<w:spacing w:before="0" w:after="0" w:line="' + g.lp + '" w:lineRule="exact"/>' +
+        '<w:jc w:val="left"/>' +
+      '</w:pPr></w:pPrDefault>' +
+    '</w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+  '</w:styles>';
+}
+
+function tateSettingsXml(){
+  return TATE_XML + '<w:settings ' + TATE_NS + '>' +
+    '<w:zoom w:percent="100"/>' +
+    '<w:defaultTabStop w:val="840"/>' +
+    '<w:characterSpacingControl w:val="doNotCompress"/>' +
+    '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' +
+  '</w:settings>';
+}
+
+/* ページ番号：フッター内のテキストボックスを「ページ左下」に絶対配置（縦書きでも横向きの数字で左下に出る） */
+function tateFooterXml(g){
+  const E = 635;                               // 1 twip = 635 EMU
+  const W = 1200, H = 300;                     // テキストボックス寸法(twips)
+  const x = g.hm;                              // 左：本文領域の左端にそろえる
+  const y = TATE_PH - Math.round(g.vm/2) - Math.round(H/2); // 下余白の中央
+  const numRun = '<w:rPr><w:rFonts w:ascii="' + TATE_FONT + '" w:hAnsi="' + TATE_FONT + '" w:eastAsia="' + TATE_FONT + '"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
+  const inner =
+    '<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>' +
+      '<w:fldSimple w:instr=" PAGE "><w:r>' + numRun + '<w:t>1</w:t></w:r></w:fldSimple>' +
+    '</w:p>';
+  const drawing =
+    '<w:drawing>' +
+      '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251659264" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">' +
+        '<wp:simplePos x="0" y="0"/>' +
+        '<wp:positionH relativeFrom="page"><wp:posOffset>' + (x*E) + '</wp:posOffset></wp:positionH>' +
+        '<wp:positionV relativeFrom="page"><wp:posOffset>' + (y*E) + '</wp:posOffset></wp:positionV>' +
+        '<wp:extent cx="' + (W*E) + '" cy="' + (H*E) + '"/>' +
+        '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+        '<wp:wrapNone/>' +
+        '<wp:docPr id="1" name="PageNumber"/>' +
+        '<wp:cNvGraphicFramePr/>' +
+        '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+          '<wps:wsp>' +
+            '<wps:cNvSpPr txBox="1"/>' +
+            '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + (W*E) + '" cy="' + (H*E) + '"/></a:xfrm>' +
+              '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>' +
+            '<wps:txbx><w:txbxContent>' + inner + '</w:txbxContent></wps:txbx>' +
+            '<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></wps:bodyPr>' +
+          '</wps:wsp>' +
+        '</a:graphicData></a:graphic>' +
+      '</wp:anchor>' +
+    '</w:drawing>';
+  return TATE_XML + '<w:ftr ' + TATE_NS + '>' +
+    '<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr>' +
+      '<w:r><mc:AlternateContent><mc:Choice Requires="wps">' + drawing + '</mc:Choice></mc:AlternateContent></w:r>' +
+    '</w:p>' +
+  '</w:ftr>';
+}
+
+function tateContentTypes(){
+  return TATE_XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+    '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
+    '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+    '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>' +
+  '</Types>';
+}
+function tateRootRels(){
+  return TATE_XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>' +
+  '</Relationships>';
+}
+function tateDocRels(){
+  return TATE_XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
+  '</Relationships>';
+}
+function tateCoreXml(title){
+  const now = new Date().toISOString().replace(/\.\d+Z$/,'Z');
+  return TATE_XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ' +
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+    '<dc:title>' + tateXmlEsc(tateClean(title||'')) + '</dc:title>' +
+    '<dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created>' +
+    '<dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified>' +
+  '</cp:coreProperties>';
+}
+function tateAppXml(){
+  return TATE_XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Tate Editor</Application></Properties>';
+}
+
+/* --- ZIP（無圧縮・UTF-8ファイル名） --- */
+const TATE_CRC = (function(){
+  const t = new Uint32Array(256);
+  for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = (c&1) ? (0xEDB88320 ^ (c>>>1)) : (c>>>1); t[n]=c>>>0; }
+  return t;
+})();
+function tateCrc32(u8){
+  let c = 0xFFFFFFFF;
+  for(let i=0;i<u8.length;i++) c = TATE_CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function tateZip(files){
+  const enc = new TextEncoder();
+  const DOS_TIME = 0, DOS_DATE = ((2026-1980)<<9) | (1<<5) | 1;
+  const locals = [], centrals = [];
+  let offset = 0;
+  for(const f of files){
+    const name = enc.encode(f.name);
+    const data = (typeof f.data === 'string') ? enc.encode(f.data) : f.data;
+    const crc = tateCrc32(data);
+    const lh = new Uint8Array(30 + name.length), lv = new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true); lv.setUint16(4,20,true); lv.setUint16(6,0x0800,true); lv.setUint16(8,0,true);
+    lv.setUint16(10,DOS_TIME,true); lv.setUint16(12,DOS_DATE,true);
+    lv.setUint32(14,crc,true); lv.setUint32(18,data.length,true); lv.setUint32(22,data.length,true);
+    lv.setUint16(26,name.length,true); lv.setUint16(28,0,true); lh.set(name,30);
+    locals.push(lh, data);
+    const ch = new Uint8Array(46 + name.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true); cv.setUint16(4,20,true); cv.setUint16(6,20,true); cv.setUint16(8,0x0800,true); cv.setUint16(10,0,true);
+    cv.setUint16(12,DOS_TIME,true); cv.setUint16(14,DOS_DATE,true);
+    cv.setUint32(16,crc,true); cv.setUint32(20,data.length,true); cv.setUint32(24,data.length,true);
+    cv.setUint16(28,name.length,true); cv.setUint16(30,0,true); cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true); cv.setUint16(36,0,true); cv.setUint32(38,0,true); cv.setUint32(42,offset,true);
+    ch.set(name,46);
+    centrals.push(ch);
+    offset += lh.length + data.length;
+  }
+  let csize = 0; centrals.forEach(c => csize += c.length);
+  const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,csize,true); ev.setUint32(16,offset,true);
+  const parts = [...locals, ...centrals, eocd];
+  let total = 0; parts.forEach(p => total += p.length);
+  const out = new Uint8Array(total); let pos = 0;
+  parts.forEach(p => { out.set(p,pos); pos += p.length; });
+  return out;
+}
+
+/* 公開関数：{title,text,chars,lines} → .docx のバイト列 */
+function buildDocx(opt){
+  const g = tateGeometry(opt.chars, opt.lines);
+  let lines;
+  if(Array.isArray(opt.parts) && opt.parts.length){   // 複数の紙：各紙の先頭で改ページ
+    lines = [];
+    opt.parts.forEach((txt, pi) => {
+      tateNormalizeText(txt).forEach((ln, li) => lines.push((pi > 0 && li === 0) ? {t: ln, pb: true} : ln));
+    });
+  } else {
+    lines = tateNormalizeText(opt.text);
+  }
+  return tateZip([
+    {name:'[Content_Types].xml',       data:tateContentTypes()},
+    {name:'_rels/.rels',               data:tateRootRels()},
+    {name:'word/document.xml',         data:tateDocumentXml(lines,g)},
+    {name:'word/_rels/document.xml.rels', data:tateDocRels()},
+    {name:'word/styles.xml',           data:tateStylesXml(g)},
+    {name:'word/settings.xml',         data:tateSettingsXml()},
+    {name:'word/footer1.xml',          data:tateFooterXml(g)},
+    {name:'docProps/core.xml',         data:tateCoreXml(opt.title)},
+    {name:'docProps/app.xml',          data:tateAppXml()}
+  ]);
+}
+
+</script>
 <script>
 const e=document.getElementById('e'),l=document.getElementById('l'),t=document.getElementById('t'),k=document.getElementById('k'),w=document.getElementById('w'),n=document.getElementById('n');
 let d={r:[]},f=null,pId=null;
@@ -691,6 +968,29 @@ function openRevisionModal(){
         if(isSpurious(prev, cur)){ log('restored-after-scroll', prev, cur); desc.set.call(m, prev); return; }
         prev = cur;
     }, { passive: true });
+})();
+
+
+// ===== TATE: 縦書きモードでは .m を「横スクロール」にし、scrollTop を“右端(紙の先頭)からの距離”に読み替える =====
+// 既存のスクロール位置の保存・復元・アンカー処理(scrollTop/scrollHeight/clientHeight)を一切変えずに縦書きでも動かすための層。
+(function installTateScrollShim(){
+    const m = document.querySelector('.m');
+    if(!m) return;
+    const isT = () => document.body.classList.contains('tate');
+    const own = Object.getOwnPropertyDescriptor(m, 'scrollTop');
+    const protoTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    const getTop = (own && own.get) ? own.get.bind(m) : () => protoTop.get.call(m);
+    const setTop = (own && own.set) ? own.set.bind(m) : (v) => protoTop.set.call(m, v);
+    Object.defineProperty(m, 'scrollTop', {
+        configurable: true,
+        get(){ return isT() ? Math.max(0, -m.scrollLeft) : getTop(); },
+        set(v){ if(isT()){ const n = Number(v); m.scrollLeft = -(isNaN(n) ? 0 : n); } else { setTop(v); } }
+    });
+    const pCH = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
+    const pSH = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(m, 'clientHeight', { configurable: true, get(){ return isT() ? m.clientWidth : pCH.get.call(m); } });
+    Object.defineProperty(m, 'scrollHeight', { configurable: true, get(){ return isT() ? m.scrollWidth : pSH.get.call(m); } });
+    window.__tateRealClientH = () => pCH.get.call(m);
 })();
 
 // ===== 入力直後にカーソルが先頭(1マス目の左)へ飛ぶ現象の保護 =====
@@ -1280,6 +1580,10 @@ function getActiveCols(paperId = null){
     let targetId = paperId || f || (typeof getCurrentFileId === 'function' ? getCurrentFileId() : null) || (typeof window !== 'undefined' ? window.f : null);
     if(targetId){
         let it = (typeof targetId === 'object') ? targetId : g(targetId);
+        if(it && it.vertical){   // TATE: 縦書き中は「縦に並ぶ文字数」(vChars)を使う。横書きの設定(customCols)は触らない
+            let vn = clampCols(it.vChars);
+            return (vn !== null) ? vn : 40;
+        }
         if(it && it.customCols){
             let n = clampCols(it.customCols);
             if(n !== null) return n;
@@ -1292,7 +1596,7 @@ function updateColsDisplay(){
     let cols = getActiveCols(f);
     const colsBtn = document.getElementById('colsBtn');
     if(colsBtn){
-        colsBtn.innerHTML = `横の数<br><span style="font-size:10.5px;font-weight:bold;color:#000000">${cols}字</span><span style="font-size:8px;line-height:1;margin-left:1px">▾</span>`;
+        colsBtn.innerHTML = `${isTate() ? '1行の字数' : '横の数'}<br><span style="font-size:10.5px;font-weight:bold;color:#000000">${cols}字</span><span style="font-size:8px;line-height:1;margin-left:1px">▾</span>`;
         colsBtn.style.lineHeight = '1.15';
         colsBtn.style.whiteSpace = 'normal';
     }
@@ -2270,6 +2574,105 @@ function tgS(){
     }
     setTimeout(()=>{z()},30);
 }
+
+/* ===== TATE: 縦書きモード（紙ごとの設定 item.vertical / item.vLines。1行の字数は既存の customCols を流用） ===== */
+function isTate(){ return document.body.classList.contains('tate'); }
+function clampTateLines(v){ let n = parseInt(v, 10); return (n >= 20 && n <= 60) ? n : 36; }
+function getRowPitch(){
+    const st = getComputedStyle(document.documentElement);
+    return parseFloat(st.getPropertyValue(isTate() ? '--ls' : '--cs')) || 32;
+}
+function applyTateMode(){
+    const it = f ? g(f) : null;
+    const on = !!(it && it.type === 'file' && it.vertical);
+    document.body.classList.toggle('tate', on);
+    document.documentElement.style.setProperty('--vlines', String(on ? clampTateLines(it.vLines) : 36));
+    const b = document.getElementById('tateBtn');
+    if(b){
+        const lab = on ? ('縦' + getActiveCols(it) + '×横' + clampTateLines(it.vLines)) : 'OFF';
+        b.innerHTML = '縦書き<br><span style="font-size:' + (on ? '10' : '11.5') + 'px;font-weight:bold;color:inherit;white-space:nowrap">' + lab + '</span><span style="font-size:9px;line-height:1;margin-left:1px">▾</span>';
+    }
+    return on;
+}
+function tateLayout(num){   // 行送り/字送り の比（Word保存時の行送りと同じ比率で画面にも表示）
+    const it = f ? g(f) : null;
+    const gm = tateGeometry(num, clampTateLines(it && it.vLines));
+    return { lines: gm.lines, ratio: gm.lp / gm.pitch };
+}
+let tateModalTargetId = null;
+function tateModalUpdatePreview(){
+    const c = parseInt(document.getElementById('tateModalChars').value, 10) || 40;
+    const l = parseInt(document.getElementById('tateModalLines').value, 10) || 36;
+    const el = document.getElementById('tateModalPreview');
+    if(el) el.textContent = '1ページ ＝ 縦' + c + '文字 × 横' + l + '行 ＝ ' + (c * l).toLocaleString() + '文字（A4横）';
+}
+function openTateModal(ev){
+    if(ev) ev.stopPropagation();
+    if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
+    const item = f ? g(f) : null;
+    if(!item || item.type !== 'file'){ alert('先に紙を開いてください。'); return; }
+    tateModalTargetId = item.id;
+    document.getElementById('tateModalSubtitle').textContent = '対象: 「' + (item.name || '無題') + '」';
+    document.getElementById('tateModalOn').checked = !!item.vertical;
+    const selC = document.getElementById('tateModalChars');
+    if(selC.options.length === 0){
+        let html = '';
+        for(let n = 20; n <= 50; n++) html += '<option value="' + n + '">' + n + '文字</option>';
+        selC.innerHTML = html;
+    }
+    const curC = (clampCols(item.vChars) !== null) ? clampCols(item.vChars) : 40;   // 前回の縦書き設定を引き継ぐ
+    if(![...selC.options].some(o => o.value === String(curC))){
+        const o = document.createElement('option'); o.value = String(curC); o.textContent = curC + '文字'; selC.appendChild(o);
+    }
+    selC.value = String(curC);
+    document.getElementById('tateModalLines').value = String(clampTateLines(item.vLines));
+    tateModalUpdatePreview();
+    document.getElementById('tateModal').style.display = 'flex';
+}
+function closeTateModal(){
+    const m = document.getElementById('tateModal');
+    if(m) m.style.display = 'none';
+    tateModalTargetId = null;
+}
+function saveTateModal(){
+    const item = tateModalTargetId ? g(tateModalTargetId) : null;
+    if(!item){ closeTateModal(); return; }
+    const on = document.getElementById('tateModalOn').checked;
+    const chars = clampCols(document.getElementById('tateModalChars').value);
+    const lines = clampTateLines(document.getElementById('tateModalLines').value);
+    if(on){
+        item.vertical = true;
+        item.vChars = (chars !== null) ? chars : 40;   // 縦に並ぶ文字数（1行の字数）
+        item.vLines = lines;                            // 横に並ぶ行数（1ページの行数）
+    } else {
+        delete item.vertical;   // 縦書きの値(vChars/vLines)は残す：再ONで元の設定に戻る。横書きの設定には触れない
+    }
+    try { s(); } catch(err){ console.error('保存に失敗しました:', err); }
+    try { r(); } catch(err){ console.error('一覧の再描画に失敗しました:', err); }
+    closeTateModal();
+    z();
+    v();
+}
+function saveAsDocx(){
+    if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
+    s();
+    if(currentViewMode === 'shelf'){ alert('Word保存は、紙を開いた状態で押してください。'); return; }
+    const item = g(f);
+    if(!item){ alert('保存する紙がありません。'); return; }
+    try {
+        const vertical = !!item.vertical;
+        const chars = vertical ? getActiveCols(f) : 40;
+        const lines = vertical ? clampTateLines(item.vLines) : 36;
+        const name = item.name || '原稿';
+        const safeName = name.replace(/[\\/:*?"<>|]/g, '_');
+        const text = getStoryPlainText(e.innerHTML);
+        const bytes = buildDocx({ title: name, text: text, chars: chars, lines: lines });
+        downloadBlobFile(safeName + '.docx', new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    } catch(err){
+        console.error(err);
+        alert('Word保存に失敗しました：' + err.message);
+    }
+}
 function z(){
     let num = getActiveCols(f);
     if(l) l.value = String(num);
@@ -2278,16 +2681,22 @@ function z(){
     // この状態で計算すると cs が最小値(12px)に潰れ、保存中のスクロール位置まで縮小・上書きされて
     // 復帰時に画面がズレるため、非表示中は一切再計算しない。
     if(m && (m.clientWidth < 50 || m.clientHeight < 50)) return;
-    const mWidth=m?m.clientWidth:(window.innerWidth-200);
+    const wasTate = document.body.classList.contains('tate');
+    const tate = applyTateMode();
+    const tateModeChanged = (wasTate !== tate);
+    const mWidth = (tate && m && window.__tateRealClientH) ? window.__tateRealClientH() : (m?m.clientWidth:(window.innerWidth-200));
     
     let avail=mWidth;
     if(avail<100)avail=100;
     let oldCs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 0;
+    let oldRow = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(wasTate ? '--ls' : '--cs')) || 0;
+    if(tateModeChanged){ oldCs = 0; oldRow = 0; }
     // 整数px単位にする。小数(例:32.32px)だと、行の高さが整数(32px)に丸められる環境で
     // 背景の罫線(小数)と文字行(整数)の周期が食い違い、下の行ほどズレが累積していた。
     let cs=Math.floor(avail/num);
     if(cs<12)cs=12;if(cs>64)cs=64;
     const pw = cs * num;
+    const ls = tate ? Math.max(cs, Math.round(cs * tateLayout(num).ratio)) : cs;   // 縦書き時の行(列)送り
     
     let curScroll = m ? m.scrollTop : 0;
     let targetScroll = 0;
@@ -2303,9 +2712,9 @@ function z(){
             if(lastStableUserScrollTop > 0 && lastCsAtScroll > 0){
                 rows = lastStableLineIndex + (lastStableLineOffset / lastCsAtScroll);
             } else if(curScroll > 0){
-                rows = curScroll / oldCs;
+                rows = curScroll / (oldRow || oldCs);
             }
-            if(rows > 0) targetScroll = Math.round(rows * cs);
+            if(rows > 0) targetScroll = Math.round(rows * ls);
         }
     } else if(typeof getSavedScrollTarget === 'function'){
         targetScroll = getSavedScrollTarget();
@@ -2319,7 +2728,7 @@ function z(){
         // レイアウト再構築中などで一時的な異常値になっているケースがあり、その場合
         // この比率補正がそのまま誤差を増幅してしまっていた（実機ログで2倍ジャンプを確認）。
         // 正当な列数・文字サイズ変更でここまで極端な比率にはならないため、上限を設ける。
-        let ratio = cs / oldCs;
+        let ratio = ls / (oldRow || oldCs);
         if(ratio > 1.5) ratio = 1.5;
         if(ratio < (1/1.5)) ratio = 1/1.5;
         targetScroll = Math.round(targetScroll * ratio);
@@ -2329,6 +2738,7 @@ function z(){
     // 超えた値は明らかに異常なので採用しない（この時点でscrollHeightが未確定でも、
     // 少なくとも「現時点であり得ない大きさ」は弾ける）
     document.documentElement.style.setProperty('--cs',cs+'px');
+    document.documentElement.style.setProperty('--ls',ls+'px');
     if(Math.abs(cs - oldCs) > 0.01){
         // csが変わった直後のscrollイベント(ブラウザの自動クランプ等)は「ユーザー操作」ではないので記録させない
         zShiftIgnoreUntil = Date.now() + 1000;
@@ -2338,8 +2748,11 @@ function z(){
     // 行が「ちょうど満杯」だと、ブラウザは最後の文字の直後のカーソルを次の行の先頭に表示する。
     // 入力欄だけ 0.3マス分広げておけば(次の1文字は入らない幅)、満杯の行の末尾にカーソルが留まる。
     // はみ出した0.3マス分は #w(overflow-x:clip)で隠す。
+    if(tate){ w.style.width = ''; e.style.width = ''; }   // 縦書きは高さ(--cs×字数)をCSSで指定
+    else {
     w.style.width = `calc(var(--cs) * ${num})`;
     e.style.width = `calc(var(--cs) * (${num} + 0.3))`;
+    }
     e.style.borderRight='none';
     ensureGridLines();
     updateColsDisplay();
@@ -2357,6 +2770,11 @@ function z(){
     if(m && targetScroll > 0){
         const maxNow = Math.max(0, m.scrollHeight - m.clientHeight);
         if(maxNow > 0 && targetScroll > maxNow) targetScroll = maxNow;
+    }
+    if(tateModeChanged && m){
+        if(typeof allowScrollJump === 'function') allowScrollJump(1500);
+        m.scrollTop = 0;
+        lastStableUserScrollTop = 0; lastStableLineIndex = 0; lastStableLineOffset = 0;
     }
     const recentlyResumed = (typeof lastResumeTime !== 'undefined') && (Date.now() - lastResumeTime < 2000);
     const editingNow = (typeof isEditorFocused === 'function') && isEditorFocused();
@@ -5657,6 +6075,42 @@ function execFolderSaveZip(){
     closeFolderSaveTxtModal();
 }
 
+/* TATE: Word(.docx)で一括保存 */
+function tateItemSettings(it){
+    const vertical = !!(it && it.vertical);
+    return { chars: vertical ? getActiveCols(it) : 40, lines: vertical ? clampTateLines(it.vLines) : 36 };
+}
+/* 選択した紙を1つのWordに結合（各紙は新しいページから始まる。字数・行数は先頭の紙の設定） */
+function execFolderSaveDocxCombined(){
+    let selected = getFolderSaveSelectedItems();
+    if(selected.length === 0){ alert('保存する紙を1枚以上選択してください。'); return; }
+    try {
+        let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+        let st = tateItemSettings(g(selected[0].id));
+        let bytes = buildDocx({ title: folderName, parts: selected.map(x => x.text), chars: st.chars, lines: st.lines });
+        downloadBlobFile(folderName + '_結合.docx', new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+        closeFolderSaveTxtModal();
+    } catch(err){ console.error(err); alert('Word保存に失敗しました：' + err.message); }
+}
+/* 選択した紙を、紙ごとに別々のWordにして1つのzipで保存（各紙の字数・行数の設定をそれぞれ使用） */
+function execFolderSaveDocxZip(){
+    let selected = getFolderSaveSelectedItems();
+    if(selected.length === 0){ alert('保存する紙を1枚以上選択してください。'); return; }
+    try {
+        let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+        let nameMap = {};
+        let files = selected.map(item => {
+            let st = tateItemSettings(g(item.id));
+            let finalName = item.customName + '.docx';
+            if(nameMap[finalName]){ nameMap[finalName]++; finalName = `${item.customName}_(${nameMap[finalName]}).docx`; }
+            else nameMap[finalName] = 1;
+            return { name: finalName, data: buildDocx({ title: item.customName, text: item.text, chars: st.chars, lines: st.lines }) };
+        });
+        downloadBlobFile(folderName + '_Word.zip', new Blob([tateZip(files)], { type: 'application/zip' }));
+        closeFolderSaveTxtModal();
+    } catch(err){ console.error(err); alert('Word保存に失敗しました：' + err.message); }
+}
+
 /* 1つの.txtファイルに結合して保存 */
 function execFolderSaveCombined(){
     let selected = getFolderSaveSelectedItems();
@@ -5844,9 +6298,10 @@ function getCaretClientRect(range, lineNode){
     }catch(err){}
     // 空行（<br>のみ）は1マス分の高さなので、行の矩形をそのまま使う。長い段落では使わない
     if(lineNode){
-        const cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
+        const cs = getRowPitch();
         const nr = lineNode.getBoundingClientRect();
-        if(nr.height > 0 && nr.height <= cs * 1.6) return nr;
+        const ext = isTate() ? nr.width : nr.height;
+        if(ext > 0 && ext <= cs * 1.6) return nr;
     }
     return null;
 }
@@ -5866,6 +6321,14 @@ function sc(){
         const caret=getCaretClientRect(r,lineNode);
         if(!caret)return;
         const mRect=mCont.getBoundingClientRect();
+        if(isTate()){
+            // 縦書き：文章は左へ進む。scrollTop は右端(紙の先頭)からの距離に読み替え済み
+            const leftLimit=mRect.left+80;
+            const rightLimit=mRect.right-40;
+            if(caret.left<leftLimit){ mCont.scrollTop+=(leftLimit-caret.left); }
+            else if(caret.right>rightLimit){ mCont.scrollTop-=(caret.right-rightLimit); }
+            return;
+        }
         const topLimit=mRect.top+40;
         const bottomLimit=mRect.bottom-80;
         if(caret.top<topLimit){
@@ -6125,7 +6588,7 @@ e.addEventListener('paste', (ev)=>{
         } else {
             let divs = e.querySelectorAll('#e>div');
             if(divs.length === 0) divs = e.querySelectorAll('div');
-            let cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
+            let cs = getRowPitch();
             let approxRow = Math.floor(savedScrollTop / cs);
             if(divs.length > 0){
                 approxRow = Math.min(Math.max(0, approxRow), divs.length - 1);
@@ -6368,6 +6831,7 @@ const toolDefs={
     'tool_undo':{name:'↩ (元に戻す)',desc:'1つ前の操作を取り消す（アンドゥ）'},
     'tool_redo':{name:'↪ (やり直す)',desc:'取り消した操作をやり直す（リドゥ）'},
     'tool_save_txt':{name:'.txtファイルとして保存',desc:'現在の紙を.txtファイルとしてダウンロード保存'},
+    'tool_save_docx':{name:'Word(.docx)で保存',desc:'現在の紙をA4横・縦書き・ページ番号左下のWordファイルとして保存'},
     'tool_rep':{name:'開フォルダ内\n置換',desc:'文字列の検索・置換バー'},
     'tool_search_folder':{name:'開フォルダ内\n検索',desc:'現在開いているフォルダ内やノート内の語句を検索'},
     'tool_hd':{name:'隠し文字',desc:'ゼロ幅スペースなどの検出・削除'},
@@ -6381,7 +6845,7 @@ const toolDefs={
     'tool_area':{name:'領域',desc:'サイドバー・ツールバー・タイトルバーの配色や、ツールボタンの名前・改行・情報設定'},
     'tool_sync':{name:'クラウド同期\n/ アカウント',desc:'Supabaseによるデータのクラウド同期・保存・復元とログイン'}
 };
-const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync'];
+const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_save_docx','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync'];
 
 function getToolOrder(){
     let saved=localStorage.getItem('n_tool_order_v9')||localStorage.getItem('n_tool_order_v8')||localStorage.getItem('n_tool_order_v7')||localStorage.getItem('n_tool_order_v6');
@@ -6400,6 +6864,11 @@ function getToolOrder(){
                         arr.push('tool_search_folder');
                     }
                     set.add('tool_search_folder');
+                }
+                if(!set.has('tool_save_docx')){
+                    let txtIdx = arr.indexOf('tool_save_txt');
+                    if(txtIdx !== -1) arr.splice(txtIdx + 1, 0, 'tool_save_docx'); else arr.push('tool_save_docx');
+                    set.add('tool_save_docx');
                 }
                 let full=[...arr];
                 defaultToolOrder.forEach(id=>{
@@ -6804,7 +7273,7 @@ function initToolDragAndDrop(){
 }
 
 /* 右側固定ツールバー（ワープ・紙の色・横の数・特殊コピー・検出・空白色）の並び替え・指なぞりドラッグ＆ドロップ機能 */
-const defaultLinenumToolOrder = ['linenumWarpGroup', 'linenumPaperColorBtn', 'colsBtn', 'linenumCopyBtn', 'linenumPartialCopyBtn', 'detectContainer', 'noteSplitBtn'];
+const defaultLinenumToolOrder = ['linenumWarpGroup', 'linenumPaperColorBtn', 'colsBtn', 'tateBtn', 'linenumCopyBtn', 'linenumPartialCopyBtn', 'detectContainer', 'noteSplitBtn'];
 // 空白色・管理者用()変換は、ワープや検出などと隔離してツールバーの一番下に固定（並べ替え対象外）
 const pinnedLinenumToolIds = ['spColBtn', 'adminAutoConvertBtn'];
 
@@ -6822,7 +7291,8 @@ function getLinenumToolOrder(){
                         // 新ボタン「ノート分割」は、保存済みの並びがあっても「検出と変換」の直下に出す
                         // 新ボタン「部分特殊コピー」は、保存済みの並びがあっても「特殊コピー」の直下に出す
                         let at = (id === 'noteSplitBtn') ? full.indexOf('detectContainer')
-                               : (id === 'linenumPartialCopyBtn') ? full.indexOf('linenumCopyBtn') : -1;
+                               : (id === 'linenumPartialCopyBtn') ? full.indexOf('linenumCopyBtn')
+                         : (id === 'tateBtn') ? full.indexOf('colsBtn') : -1;
                         if(at >= 0) full.splice(at + 1, 0, id);
                         else full.push(id);
                     }
@@ -7580,8 +8050,11 @@ function handleCellClick(ev){
     let cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
     let maxCols = parseInt(l.value) || 30;
     let padLeft = cs * 0.11;
-    let clickX = clientX - rect.left - padLeft;
-    let clickY = clientY - rect.top;
+    const tateOn = isTate();
+    // 縦書き：行に沿う方向(上→下)を clickX、行を横切る方向(右→左)を clickY として、以降の処理を共通化
+    let clickX = tateOn ? (clientY - rect.top - padLeft) : (clientX - rect.left - padLeft);
+    let clickY = tateOn ? (rect.right - clientX) : (clientY - rect.top);
+    const rowP = tateOn ? getRowPitch() : cs;
     
     ensureGridLines();
     let divs = e.querySelectorAll('#e>div');
@@ -7595,7 +8068,7 @@ function handleCellClick(ev){
         return;
     }
     
-    let targetRow = Math.max(0, Math.floor(clickY / cs));
+    let targetRow = Math.max(0, Math.floor(clickY / rowP));
     let targetCol = Math.max(0, Math.floor(clickX / cs));
     targetCol = Math.min(targetCol, maxCols);
     
@@ -7677,7 +8150,7 @@ e.addEventListener('click',(ev)=>{
         let cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
         let rect = e.getBoundingClientRect();
         let padLeft = cs * 0.11;
-        let clickCol = Math.floor((ev.clientX - rect.left - padLeft) / cs);
+        let clickCol = Math.floor(((isTate() ? (ev.clientY - rect.top) : (ev.clientX - rect.left)) - padLeft) / cs);
         if(clickCol < lineText.length && ev.target !== e){
             v();
             if(mCont && mCont.scrollTop !== savedScrollTop){
@@ -7708,7 +8181,7 @@ if('scrollRestoration' in history){
 function updateStableScrollPosition(scrollTop){
     if(scrollTop < 0) scrollTop = 0;
     lastStableUserScrollTop = scrollTop;
-    let cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
+    let cs = getRowPitch();
     lastCsAtScroll = cs;
     lastStableLineIndex = Math.floor(scrollTop / cs);
     lastStableLineOffset = scrollTop % cs;
@@ -7725,7 +8198,7 @@ function updateStableScrollPosition(scrollTop){
 }
 
 function getSavedScrollTarget(){
-    let cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cs')) || 32;
+    let cs = getRowPitch();
     let target = lastStableUserScrollTop;
     let lineIdx = lastStableLineIndex;
     let lineOff = lastStableLineOffset;
@@ -9346,7 +9819,7 @@ function openColsModal(targetId = null, ev = null){
     let sel = document.getElementById('colsModalSelect');
     let subtextCustom = document.getElementById('colsSubtextCustom');
     
-    if(titleEl) titleEl.textContent = '横の文字数設定';
+    if(titleEl) titleEl.textContent = isTate() ? '1行の字数設定（縦書き）' : '横の文字数設定';
     if(subEl) subEl.textContent = `対象: 「${name}」` + (isCustom ? ' (個別設定中)' : ' (全体デフォルト)');
     if(subtextCustom) subtextCustom.textContent = `この紙（「${name}」）のみに文字数を保存`;
     
@@ -10923,6 +11396,11 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
         <button type="button" onclick="execFolderSaveCombined()" style="width:100%;background:#f8fafc;border:1px solid #cbd5e1;color:#475569;padding:7px 12px;border-radius:6px;font-size:11.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px" title="選択した紙をすべて連結して1つの.txtファイルとしてダウンロード">
           1つの.txtファイルに結合して保存
         </button>
+        <div style="font-size:12px;font-weight:bold;color:#1d4ed8;margin-top:4px">Word(.docx)で保存（A4横・縦書き・ページ番号左下）：</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" onclick="execFolderSaveDocxCombined()" style="flex:1;min-width:180px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;padding:9px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer">1つのWordに結合（紙ごとに改ページ）</button>
+          <button type="button" onclick="execFolderSaveDocxZip()" style="flex:1;min-width:180px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;padding:9px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer">紙ごとのWordをzipで保存</button>
+        </div>
       </div>
     </div>
     <div style="padding:10px 16px;background:#f8fafc;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end">
@@ -11032,6 +11510,46 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
   </div>
 </div>
 <!-- 横の文字数設定モーダル（紙のみ／デフォルト適用） -->
+<div id="tateModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeTateModal()">
+  <div class="modal-card" style="max-width:380px;display:flex;flex-direction:column" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div style="font-weight:bold;font-size:14px;display:flex;align-items:center;gap:6px;color:#1e293b"><span>縦書きモード</span></div>
+      <button type="button" onclick="closeTateModal()" style="background:none;border:none;font-size:18px;cursor:pointer;color:#64748b;padding:0 4px;line-height:1" title="閉じる">✕</button>
+    </div>
+    <div class="modal-body" style="padding:14px;gap:12px">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:11.5px;color:#475569">
+        <span id="tateModalSubtitle" style="font-weight:bold;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">対象: 現在の紙</span>
+      </div>
+      <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:bold;color:#1e293b;cursor:pointer">
+          <input type="checkbox" id="tateModalOn" style="width:18px;height:18px"> 縦書きモードにする（マス目なし）
+        </label>
+      </div>
+      <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
+        <div class="modal-sec-title" style="color:#1e293b">1ページの文字配置（A4横・Word保存と共通）</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="flex:1">
+            <div style="font-size:11px;color:#64748b;margin-bottom:3px">縦に並ぶ文字数</div>
+            <select id="tateModalChars" onchange="tateModalUpdatePreview()" style="width:100%;padding:8px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:14px;font-weight:bold;color:#1e293b;background:#ffffff;outline:none"></select>
+          </div>
+          <div style="font-size:16px;font-weight:bold;color:#475569;padding-top:16px">×</div>
+          <div style="flex:1">
+            <div style="font-size:11px;color:#64748b;margin-bottom:3px">横に並ぶ行数</div>
+            <select id="tateModalLines" onchange="tateModalUpdatePreview()" style="width:100%;padding:8px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:14px;font-weight:bold;color:#1e293b;background:#ffffff;outline:none">
+              <option value="30">30行</option><option value="32">32行</option><option value="34">34行</option><option value="36">36行</option><option value="38">38行</option>
+            </select>
+          </div>
+        </div>
+        <div id="tateModalPreview" style="font-size:12px;font-weight:bold;color:#1d4ed8;margin-top:8px"></div>
+        <div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">縦書きの間は、横書き用の「横の数」は使いません（横書きの設定は変わりません）。画面の薄い縦線は、Wordで改ページされる位置です。</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button type="button" onclick="closeTateModal()" style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#334155;font-weight:bold;cursor:pointer">キャンセル</button>
+        <button type="button" onclick="saveTateModal()" style="flex:1;padding:10px;border:1px solid #1d4ed8;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer">この紙に適用</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="colsModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeColsModal()">
   <div class="modal-card" style="max-width:380px;display:flex;flex-direction:column" onclick="event.stopPropagation()">
     <div class="modal-header">
@@ -11387,6 +11905,72 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
       });
     });
   }
+</script>
+<script>
+/* ===== TATE: <select> を「スクロール式の選択リスト」に差し替え（値は元の<select>が保持するので既存処理はそのまま動く） ===== */
+(function(){
+    const valDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    function enhance(sel){
+        if(!sel || sel.dataset.spEnhanced) return;
+        sel.dataset.spEnhanced = '1';
+        const wrap = document.createElement('div'); wrap.className = 'sp-picker';
+        const list = document.createElement('div'); list.className = 'sp-list'; list.tabIndex = 0; list.setAttribute('role', 'listbox');
+        const ft = document.createElement('div'); ft.className = 'sp-fade sp-fade-top';
+        const fb = document.createElement('div'); fb.className = 'sp-fade sp-fade-bottom';
+        wrap.appendChild(list); wrap.appendChild(ft); wrap.appendChild(fb);
+        sel.style.display = 'none';
+        sel.parentNode.insertBefore(wrap, sel.nextSibling);
+        let needCenter = true;
+        function hint(){
+            const max = list.scrollHeight - list.clientHeight;
+            wrap.classList.toggle('more-top', list.scrollTop > 2);
+            wrap.classList.toggle('more-bottom', max > 2 && list.scrollTop < max - 2);
+        }
+        function center(){
+            const s = list.querySelector('.sel');
+            if(!s || list.clientHeight === 0) return false;
+            list.scrollTop = s.offsetTop - (list.clientHeight - s.offsetHeight) / 2;
+            hint(); return true;
+        }
+        function build(){
+            list.innerHTML = '';
+            Array.from(sel.options).forEach(o => {
+                const it = document.createElement('div');
+                it.className = 'sp-item' + (o.value === valDesc.get.call(sel) ? ' sel' : '');
+                it.setAttribute('role', 'option'); it.dataset.v = o.value; it.textContent = o.textContent;
+                list.appendChild(it);
+            });
+            needCenter = true;
+            if(center()) needCenter = false; else hint();
+        }
+        function choose(v){
+            valDesc.set.call(sel, v);
+            list.querySelectorAll('.sp-item').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        list.addEventListener('click', ev => { const it = ev.target.closest('.sp-item'); if(it) choose(it.dataset.v); });
+        list.addEventListener('scroll', hint, { passive: true });
+        list.addEventListener('keydown', ev => {
+            if(ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+            ev.preventDefault();
+            const opts = Array.from(sel.options); const cur = opts.findIndex(o => o.value === valDesc.get.call(sel));
+            const nx = Math.max(0, Math.min(opts.length - 1, cur + (ev.key === 'ArrowDown' ? 1 : -1)));
+            choose(opts[nx].value); center();
+        });
+        // 非表示(モーダルが閉じている)間は寸法が0なので、表示された瞬間に選択中の項目を中央へ
+        if(window.ResizeObserver){
+            new ResizeObserver(() => { if(needCenter && center()) needCenter = false; else hint(); }).observe(list);
+        }
+        // 既存コードの「sel.value = …」代入に追随して、一覧を作り直す
+        Object.defineProperty(sel, 'value', {
+            configurable: true,
+            get(){ return valDesc.get.call(sel); },
+            set(v){ valDesc.set.call(sel, v); build(); }
+        });
+        build();
+    }
+    ['colsModalSelect', 'tateModalChars', 'tateModalLines'].forEach(id => enhance(document.getElementById(id)));
+})();
 </script>
 </body></html>
 
