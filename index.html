@@ -1,5 +1,6 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Novel Editor</title><meta name="theme-color" content="#ffffff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Novel Editor"><meta name="description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><meta property="og:title" content="Novel Editor"><meta property="og:description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="/src/main.js"></script><style>
 :root{
+  --mbh:26px;
   --cs:32px;
   --paper-bg:#ffffff;
   --grid-color:#ececec;
@@ -21,9 +22,9 @@
   --shelf-folder-color:#3b82f6;
 }
 html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden;position:fixed;top:0;left:0;right:0;bottom:0;font-family:monospace}
-.h{position:fixed;top:0;left:0;right:0;width:100%;display:flex;gap:6px;padding:8px;background:var(--toolbar-bg,#ffffff);color:var(--header-text,#334155);border-bottom:1px solid #ddd;height:50px;box-sizing:border-box;align-items:center;z-index:999;flex-shrink:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch}
+.h{position:fixed;top:var(--mbh,26px);left:0;right:0;width:100%;display:flex;gap:6px;padding:8px;background:var(--toolbar-bg,#ffffff);color:var(--header-text,#334155);border-bottom:1px solid #ddd;height:50px;box-sizing:border-box;align-items:center;z-index:999;flex-shrink:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch}
 button{padding:6px 10px;font-size:12px;font-weight:bold;cursor:pointer;background:#f0f0f2;border:1px solid #ccc;border-radius:4px;flex-shrink:0}
-#b{display:flex;position:fixed;top:50px;bottom:0;left:0;right:0;width:100%;height:calc(100% - 50px);height:calc(100dvh - 50px);overflow:hidden}
+#b{display:flex;position:fixed;top:calc(var(--mbh,26px) + 50px);bottom:0;left:0;right:0;width:100%;height:calc(100% - var(--mbh,26px) - 50px);height:calc(100dvh - var(--mbh,26px) - 50px);overflow:hidden}
 #s{width:155px;background:var(--sidebar-bg);border-right:1px solid var(--sidebar-border);color:var(--sidebar-text);padding:8px 0 0 0;display:flex;flex-direction:column;gap:4px;flex-shrink:0;box-sizing:border-box}
 .m{flex:1;padding:0 0 35vh 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-end;-webkit-overflow-scrolling:touch;background:var(--paper-bg);scrollbar-gutter:stable}
 #editorCanvasRow .m{align-items:flex-start}
@@ -244,8 +245,48 @@ body.tate #e div,body.tate #e p{min-height:0!important;height:auto!important;wid
 .sp-fade-bottom::after{content:'▼ もっと下';bottom:3px}
 .sp-picker.more-top .sp-fade-top{opacity:1}
 .sp-picker.more-bottom .sp-fade-bottom{opacity:1}
+
+/* ===== 執筆モード / メモ専用モード 切替バー ===== */
+#modeBar{position:fixed;top:0;left:0;right:0;height:var(--mbh,26px);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--toolbar-bg,#ffffff);border-bottom:1px solid #e2e8f0;z-index:1000;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch}
+#modeBar .mb-label{font-size:10px;color:#64748b;font-weight:bold;flex-shrink:0}
+#modeSwitch{display:inline-flex;align-items:stretch;border:1px solid #cbd5e1;border-radius:999px;overflow:hidden;height:20px;flex-shrink:0;background:#f1f5f9}
+#modeSwitch button{border:none!important;border-radius:0!important;background:transparent;color:#475569;font-size:11px;font-weight:bold;padding:0 12px!important;height:100%;line-height:1;cursor:pointer;display:inline-flex;align-items:center;gap:4px;box-shadow:none!important;outline:none}
+#modeSwitch button.on{color:#ffffff}
+#modeSwitch #modeBtnWrite.on{background:#2563eb}
+#modeSwitch #modeBtnMemo.on{background:#d97706}
+#modeBar .mb-hint{font-size:10px;color:#94a3b8;flex-shrink:0}
+/* ===== メモ専用モード: 小説用の表示・ボタンを隠す ===== */
+body.memo-mode #tateBtn,
+body.memo-mode #colsBtn,
+body.memo-mode #detectContainer,
+body.memo-mode #noteSplitBtn,
+body.memo-mode #spColBtn,
+body.memo-mode #adminAutoConvertBtn,
+body.memo-mode #k,
+body.memo-mode #mergeBox,
+body.memo-mode #tool_save_docx,
+body.memo-mode #tool_selcount,
+body.memo-mode #cssVarDiagLabel,
+body.memo-mode .shelf-stat-row,
+body.memo-mode .shelf-note-meta,
+body.memo-mode [onclick*="Docx"]{display:none!important}
+/* 強制的に「横書き・マス目なし」のシンプルな表示 */
+body.memo-mode #w{width:100%!important;contain:none}
+body.memo-mode .m,body.memo-mode #editorCanvasRow .m{align-items:stretch}
+body.memo-mode #w::after{display:none}
+body.memo-mode #e{width:100%!important;font-size:16px!important;line-height:1.75!important;letter-spacing:normal!important;padding:12px 16px!important;background-image:none!important;font-feature-settings:normal!important;font-variant-east-asian:normal!important;font-kerning:auto!important;word-break:normal!important;line-break:auto!important;overflow-wrap:anywhere;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif}
+body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-height:1.75!important;width:auto!important}
 </style></head>
 <body class="sp-color-off">
+<script>try{if(localStorage.getItem('n_app_mode')==='memo')document.body.classList.add('memo-mode')}catch(_){}</script>
+<div id="modeBar">
+<span class="mb-label">モード</span>
+<div id="modeSwitch" role="group" aria-label="執筆モードとメモ専用モードの切り替え">
+<button type="button" id="modeBtnWrite" class="on" onclick="setAppMode('write')" title="小説の執筆モード（原稿用紙・縦書き・文字数カウントなど）">✏️ 執筆モード</button>
+<button type="button" id="modeBtnMemo" onclick="setAppMode('memo')" title="メモ専用モード（横書きのシンプル表示・軽量）">📝 メモ専用モード</button>
+</div>
+<span class="mb-hint" id="modeHint"></span>
+</div>
 <div class="h">
 <button id="tool_sb" class="tool-item" onclick="tgS()" title="フォルダ・紙・注意事項の表示切替" style="background:transparent;border:none;box-shadow:none;outline:none;color:#6b21a8;padding:0 3px;text-align:center;cursor:pointer;display:inline-flex;flex-direction:column;justify-content:space-between;align-items:center;height:42px;margin-bottom:-7px;margin-top:1px;box-sizing:border-box">
   <span style="font-size:9.5px;font-weight:bold;line-height:1.05">フォルダ<br>紙</span>
@@ -270,13 +311,14 @@ body.tate #e div,body.tate #e p{min-height:0!important;height:auto!important;wid
 <button id="tool_search_folder" class="tool-item" onclick="toggleFolderSearchBar()" style="background:transparent;border:none;color:#0369a1;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="現在開いているフォルダ内やノート内の語句を検索">開フォルダ内<br>検索</button>
 <button id="tool_selcount" class="tool-item" onclick="tgSelCount()" style="background:transparent;border:none;color:#1e40af;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="文字選択時の文字数ポップアップ（5秒間）のON/OFF">選択文字数<br>ON</button>
 <button id="tool_area" class="tool-item" onclick="openToolbarColorModal(event)" style="background:transparent;border:none;color:#334155;font-weight:bold;font-size:11px;padding:2px 4px;white-space:nowrap" title="領域の設定（各ツールの文字色設定）">領域</button>
+<button id="tool_devices" class="tool-item" onclick="openDeviceModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="同期済み端末の一覧（見覚えのない端末の削除）">📱<br>端末一覧</button>
 <button id="tool_sync" class="tool-item" onclick="openSyncModal()" style="background:transparent;border:none;color:#2563eb;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="クラウド同期とアカウント"><span id="toolSyncStatusIcon">☁️</span><br><span id="toolSyncStatusText">未ログイン</span></button>
 <button id="tool_revision" type="button" onclick="openRevisionModal()" title="修正履歴（コードが変わるたびに番号が増えます）" style="margin-left:auto;background:transparent;border:none;color:#be123c;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 6px;text-align:center;white-space:nowrap;flex-shrink:0;cursor:pointer">修正<br><span id="toolRevisionNum">#0</span></button>
 <span id="cssVarDiagLabel" style="font-size:9px;line-height:1.2;color:#0f766e;font-family:monospace;white-space:pre;padding:2px 4px;flex-shrink:0" title="--cs/--cols の変化（確定・入力のたびに更新）">cs:-- </span>
 <button id="tool_restore_log" type="button" class="tool-item" onclick="openScrollDebugLogModal()" style="background:transparent;border:none;color:#0f766e;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center;flex-shrink:0;white-space:nowrap" title="スクロール復元ログ（デバッグ用）">復元<br>ログ</button>
 <select id="l" onchange="updateColsDisplay();z()" style="display:none"></select>
 </div>
-<div id="repBar" style="display:none;position:fixed;top:50px;left:0;right:0;background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
+<div id="repBar" style="display:none;position:fixed;top:calc(var(--mbh,26px) + 50px);left:0;right:0;background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
 <span id="repTarget" title="" style="font-size:11px;font-weight:bold;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:10px;padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw;flex-shrink:1;min-width:0">対象: -</span>
 <input id="rFrom" placeholder="検索文字" style="padding:5px 8px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:120px;outline:none;background:#fff">
 <span style="color:#d97706;font-size:12px;font-weight:bold">➔</span>
@@ -286,7 +328,7 @@ body.tate #e div,body.tate #e p{min-height:0!important;height:auto!important;wid
 <span id="repMsg" style="font-size:12px;color:#92400e;margin-left:4px;font-weight:bold"></span>
 <button onclick="tgRep()" style="margin-left:auto;background:none;border:none;font-size:16px;cursor:pointer;color:#92400e;padding:0 6px">✕</button>
 </div>
-<div id="folderSearchBar" style="display:none;position:fixed;top:50px;left:0;right:0;background:#f0f9ff;border-bottom:1px solid #bae6fd;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
+<div id="folderSearchBar" style="display:none;position:fixed;top:calc(var(--mbh,26px) + 50px);left:0;right:0;background:#f0f9ff;border-bottom:1px solid #bae6fd;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
 <span style="font-size:12px;font-weight:bold;color:#0369a1;white-space:nowrap">🔍 開フォルダ内検索:</span>
 <span id="searchTarget" title="" style="font-size:11px;font-weight:bold;color:#0369a1;background:#e0f2fe;border:1px solid #7dd3fc;border-radius:10px;padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw;flex-shrink:1;min-width:0">対象: -</span>
 <input id="folderSearchInput" placeholder="検索語句を入力" oninput="executeFolderSearch()" onkeydown="if(event.key==='Enter')executeFolderSearch()" style="padding:5px 8px;border:1px solid #0284c7;border-radius:4px;font-size:12px;width:150px;outline:none;background:#fff">
@@ -845,6 +887,8 @@ const APP_REVISIONS = [
     { n: 43, date: '2026-10-08', text: '仕様変更：開フォルダ内置換は、編集画面（ノートを開いている時）は開いているノート1枚だけを対象に変更。フォルダ全体の置換は棚（フォルダ一覧）の画面から行う' },
     { n: 44, date: '2026-10-12', text: '機能追加：「検出と変換」の下に「ノート分割」ボタンを追加。分けたい位置で「ここに境界を入れる」を押すと「◆◇◆◇ここで分割◆◇◆◇」の1行が入り、「分割を実行」で境界ごとに新しいノート（元の名前 (1)(2)…）を元ノートの直後に作成。元のノートは変更しない／保存失敗時は追加分を全て取り消す／行全体が目印と完全一致した場合のみ境界扱い／中身が空になる区切りは無視' },
     { n: 45, date: '2026-11-27', text: '機能追加：右側ツールバーの「特殊コピー」の下に「部分特殊コピー」ボタンを追加。押す→範囲を選択→画面下の［実行］で、選んだ部分だけを特殊コピーと同じ変換（装飾・マーク除去）でコピー。既存の「特殊コピー」（全文）は変更なし' },
+    { n: 46, date: '2026-12-13', text: '機能追加：画面最上部に「執筆モード／メモ専用モード」の切替スイッチを追加（選択はlocalStorage n_app_mode に保存）。メモ専用モードでは縦書き・マス目・改ページ線・文字数制限・セリフカウント・()変換・ホモグラフ検出・Word出力・ノート合成/分割を非表示にし、横書きのシンプル表示に固定して、マス入れ・空白ハイライト・文字数カウント等の重いリアルタイム処理をスキップ。最上層の「メモ（Memo）」フォルダ（名前が メモ / Memo のものも認識）の中身はメモ専用モードの時だけ、それ以外は執筆モードの時だけ表示。多重フォルダとクラウド同期はどちらのモードでもそのまま利用可能。既存データは変更・削除しない' },
+    { n: 47, date: '2026-12-13', text: '機能追加：同期済み端末の一覧。ブラウザごとに固有のdevice_idを生成(localStorage n_device_id)し、ログイン・同期のたびにSupabaseのuser_devicesへ端末名(OS/ブラウザ)と最終同期日時をupsert。ツールバーの「端末一覧」から一覧(この端末バッジ付き)の確認と、見覚えのない端末の削除が可能' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -1068,12 +1112,13 @@ function openRevisionModal(){
     }, true);
 
     ed.addEventListener('input', () => {
+        if(window.__memoMode) return;
         lastInputAt = Date.now();
         setTimeout(() => { const c = currentOffset(); if(c >= 0) lastGood = c; }, 0);
     });
 
     document.addEventListener('selectionchange', () => {
-        if(restoring) return;
+        if(restoring || window.__memoMode) return;
         const now = Date.now();
         if(now - lastInputAt > 2500) return;
         const cur = currentOffset();
@@ -1370,7 +1415,7 @@ function renderShelfView(){
         currentShelfFolderId = null;
     }
 
-    let folderStat = folderItem ? getFolderStats(folderItem) : getFolderStats({ children: d.r || [] });
+    let folderStat = folderItem ? getFolderStats(folderItem) : getFolderStats({ children: rootItemsView() });
     
     // タイトルバー右上のフォルダ設定・フォルダ色ボタンを同期
     let shelfSettingsBtn = document.getElementById('shelfFolderSettingsBtn');
@@ -1408,7 +1453,7 @@ function renderShelfView(){
                     <span style="display:inline-flex;align-items:center;margin-right:2px">${getFolderIconSvg(false, currentFolderIconColor)}</span>
                     <span style="font-size:15px;font-weight:bold;color:var(--shelf-title-color,#0f172a);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" onclick="openItemModal('${folderItem.id}', event)" title="フォルダ設定・名前変更">${escapeHtml(folderItem.name)}</span>
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--shelf-title-color,#0f172a);font-weight:500">
+                <div class="shelf-stat-row" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--shelf-title-color,#0f172a);font-weight:500">
                     <span style="font-weight:bold;color:inherit">${folderStat.withoutSpaces.toLocaleString()}文字</span><span style="font-size:9.5px;color:#94a3b8;font-weight:normal;margin-left:1px">(空白と改行抜き)</span>
                     <span style="display:inline-block;width:1px;height:12px;background:#cbd5e1;margin:0 2px"></span>
                     <span style="color:#475569">セリフ <strong style="color:inherit;font-weight:bold">${folderStat.dialogueChars.toLocaleString()}文字</strong></span><span style="font-size:9.5px;color:#94a3b8;font-weight:normal;margin-left:1px">(定義注意)</span>
@@ -1421,9 +1466,9 @@ function renderShelfView(){
             <div style="display:flex;flex-direction:column;gap:3px;min-width:0">
                 <div style="display:flex;align-items:center;gap:6px;overflow:hidden">
                     <span style="display:inline-flex;align-items:center;margin-right:2px">${getFolderIconSvg(false, rootFolderIconColor)}</span>
-                    <span style="font-size:15px;font-weight:bold;color:var(--shelf-title-color,#0f172a)">最上層</span>
+                    <span style="font-size:15px;font-weight:bold;color:var(--shelf-title-color,#0f172a)">${rootLabel()}</span>
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--shelf-title-color,#0f172a);font-weight:500">
+                <div class="shelf-stat-row" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--shelf-title-color,#0f172a);font-weight:500">
                     <span style="font-weight:bold;color:inherit">${folderStat.withoutSpaces.toLocaleString()}文字</span><span style="font-size:9.5px;color:#94a3b8;font-weight:normal;margin-left:1px">(空白と改行抜き)</span>
                     <span style="display:inline-block;width:1px;height:12px;background:#cbd5e1;margin:0 2px"></span>
                     <span style="color:#475569">セリフ <strong style="color:inherit;font-weight:bold">${folderStat.dialogueChars.toLocaleString()}文字</strong></span><span style="font-size:9.5px;color:#94a3b8;font-weight:normal;margin-left:1px">(定義注意)</span>
@@ -1432,7 +1477,7 @@ function renderShelfView(){
         `;
     }
 
-    let items = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : (d.r || []);
+    let items = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : rootItemsView();
     let subfolders = items.filter(it => it.type === 'folder');
     let notes = items.filter(it => it.type === 'file');
 
@@ -1658,10 +1703,13 @@ window.onload=()=>{
         if(typeof setCurrentFileId === 'function') setCurrentFileId(f);
         if(typeof setGlobalData === 'function') setGlobalData(d);
     }
+    initAppModeOnLoad();
     function cleanAllStoriesInStorage(){
         if(!d||!d.r)return;
+        if(window.__memoMode) return;   // メモ専用モードでは起動時の小説用の掃除はしない（軽量化）
         function walkItems(items){
             items.forEach(it=>{
+                if(it&&it.memoRoot===true) return;   // メモ用フォルダの中身は小説用の整形対象にしない
                 let changed=false;
                 if(it.content){
                     let tmp=document.createElement('div');
@@ -1816,10 +1864,12 @@ function cleanExcessiveTrailingLines(root = e){
     }
 }
 function cleanExcessiveBlankLines(root = e){
+    if(window.__memoMode) return;
     cleanExcessiveLeadingLines(root);
     cleanExcessiveTrailingLines(root);
 }
 function cleanContaminatedSpans(){
+    if(window.__memoMode) return;
     let nonzens = e.querySelectorAll('.sp-nonzen');
     if(nonzens.length === 0) return;
     let sel = window.getSelection();
@@ -1859,6 +1909,7 @@ function cleanContaminatedSpans(){
 }
 
 function cleanSpans(){
+    if(window.__memoMode) return;
     let charBoxes=e.querySelectorAll('.char-box');
     charBoxes.forEach(s=>{
         let p=s.parentNode;
@@ -1883,6 +1934,7 @@ const regSpecialChars=/[\u2070-\u209F\u00B2\u00B3\u00B9\u2150-\u215E\u00BC-\u00B
 const regCombinedFilter=/([\u2070-\u209F\u00B2\u00B3\u00B9\u2150-\u215E\u00BC-\u00BE∓±×÷√∞])/g;
 
 function autoFormatEditor(optActiveLine, optActiveOffset){
+    if(window.__memoMode) return;
     let activeLine=optActiveLine;
     let activeOffset=optActiveOffset;
     
@@ -2006,6 +2058,7 @@ function setCaretCharOffset(lineEl,targetOffset){
 // 全角スペース以外のスペース（半角スペースやタブ等）に背景色を付ける
 // 「␣」等の記号は絶対に使わず、元のスペース文字そのままで表示
 function highlightSpaces(optActiveLine, optActiveOffset){
+    if(window.__memoMode) return;
     // 既存の .sp-nonzen を検査し、空白以外の文字や空spanを即座に安全解除（黄色文字化の根本防止）
     cleanContaminatedSpans();
 
@@ -2337,6 +2390,7 @@ function tgAdminAutoConvert() {
 }
 
 function handleAdminAutoConvert() {
+    if(window.__memoMode) return;
     try {
         let sel = window.getSelection();
         if (!sel || sel.rangeCount === 0) return;
@@ -2547,6 +2601,7 @@ function recordActiveSelection(){
 
 function handleSelectionEvent(){
     recordActiveSelection();
+    if(window.__memoMode) return;   // メモ専用モード：選択文字数ポップアップは出さない
     if(selChangeDebounce) clearTimeout(selChangeDebounce);
     selChangeDebounce = setTimeout(checkAndDisplaySelectionCount, 120);
 }
@@ -2584,7 +2639,7 @@ function getRowPitch(){
 }
 function applyTateMode(){
     const it = f ? g(f) : null;
-    const on = !!(it && it.type === 'file' && it.vertical);
+    const on = !window.__memoMode && !!(it && it.type === 'file' && it.vertical);   // メモ専用モードでは必ず横書き
     document.body.classList.toggle('tate', on);
     document.documentElement.style.setProperty('--vlines', String(on ? clampTateLines(it.vLines) : 36));
     const b = document.getElementById('tateBtn');
@@ -2654,6 +2709,7 @@ function saveTateModal(){
     v();
 }
 function saveAsDocx(){
+    if(window.__memoMode){ alert('メモ専用モードではWord保存は使えません。執筆モードに切り替えてください。'); return; }
     if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
     s();
     if(currentViewMode === 'shelf'){ alert('Word保存は、紙を開いた状態で押してください。'); return; }
@@ -2674,6 +2730,7 @@ function saveAsDocx(){
     }
 }
 function z(){
+    if(window.__memoMode){ try{ applyTateMode(); }catch(_){} return; }   // メモ専用モード：マス目・列数の再計算はしない
     let num = getActiveCols(f);
     if(l) l.value = String(num);
     const m=document.querySelector('.m');
@@ -2898,6 +2955,7 @@ function countCharsFromLines(lines){
 }
 
 function ensureGridLines(){
+    if(window.__memoMode) return;
     const mCont = document.querySelector('.m');
     const savedScrollTop = mCont ? mCont.scrollTop : 0;
     let childNodes = Array.from(e.childNodes);
@@ -3015,6 +3073,7 @@ function ensureGridLines(){
 }
 
 function updateCharCount(){
+    if(window.__memoMode) return;
     let pureLines=getEditorPureTextFromElement(e);
     let st=countCharsFromLines(pureLines);
     if(k){
@@ -3042,6 +3101,7 @@ function updateCharCount(){
 }
 
 function v(){
+    if(window.__memoMode) return;
     ensureGridLines();
     updateCharCount();
 }
@@ -3115,13 +3175,13 @@ function o(id){
     });
 }
 function s(){
-    if(!f && (!d.r || d.r.length === 0)){
+    if(!f && (!d.r || rootItemsView().length === 0)){
         let rawText = e.textContent || '';
         if(rawText.trim().length > 0){
             let newId = 'd_' + Date.now();
             let newFile = { id: newId, type: 'file', name: '無題', content: e.innerHTML };
             if(!d.r) d.r = [];
-            d.r.push(newFile);
+            rootItemsTarget().push(newFile);
             f = newId;
             window.f = newId;
             if(typeof setCurrentFileId === 'function') setCurrentFileId(newId);
@@ -3143,6 +3203,129 @@ function s(){
     }
 }
 function g(id,items=d.r){for(let i of items){if(i.id===id)return i;if(i.children){let found=g(id,i.children);if(found)return found}}return null}
+
+/* ===== 執筆モード / メモ専用モード =====
+   ・メモ用フォルダ = 最上層にある「メモ（Memo）」フォルダ（名前が メモ / Memo のものも自動で認識）。
+   ・メモ専用モード中は、そのフォルダの中身だけを「最上層」として扱い、
+     執筆モード中は、そのフォルダ以外を「最上層」として扱う。データは同じ d.r の中に共存し、クラウド同期もそのまま。 */
+let appMode='write';
+window.__memoMode=false;
+const MEMO_FOLDER_NAME='メモ（Memo）';
+function isMemoMode(){return appMode==='memo';}
+function isMemoFolderName(nm){
+    const t=String(nm==null?'':nm).replace(/[\s　]/g,'').toLowerCase().replace(/（/g,'(').replace(/）/g,')');
+    return t==='メモ'||t==='memo'||t==='メモ(memo)';
+}
+function getMemoRootItem(create){
+    if(!d||!Array.isArray(d.r)) return null;
+    let m=d.r.find(i=>i&&i.type==='folder'&&i.memoRoot===true)
+        ||d.r.find(i=>i&&i.type==='folder'&&isMemoFolderName(i.name));
+    if(m){
+        if(m.memoRoot!==true) m.memoRoot=true;          // 名前が変わっても追えるよう印を付ける
+        if(!Array.isArray(m.children)) m.children=[];
+        return m;
+    }
+    if(!create) return null;
+    m={id:'memo_root_'+Date.now()+'_'+Math.random().toString(36).substr(2,4),type:'folder',name:MEMO_FOLDER_NAME,children:[],memoRoot:true};
+    d.r.push(m);
+    return m;
+}
+function rootItemsView(){            // 一覧・検索・描画に使う「いまのモードの最上層」
+    if(!d||!Array.isArray(d.r)) return [];
+    if(isMemoMode()){ let m=getMemoRootItem(true); return m?m.children:[]; }
+    let m=getMemoRootItem(false);
+    return m?d.r.filter(i=>i!==m):d.r;
+}
+function rootItemsTarget(){          // 最上層へ「追加」するときの実配列
+    if(!d.r) d.r=[];
+    if(isMemoMode()){ let m=getMemoRootItem(true); return m?m.children:d.r; }
+    return d.r;
+}
+function isItemInCurrentMode(id){
+    if(!id||!d||!Array.isArray(d.r)) return false;
+    let m=getMemoRootItem(false);
+    if(m&&id===m.id) return false;
+    let inMemo=!!(m&&findItemContext(id,m.children||[]));
+    return isMemoMode()?inMemo:!inMemo;
+}
+function findFirstFileIn(items){
+    for(let it of (items||[])){
+        if(it.type==='file') return it;
+        if(it.children){ let r=findFirstFileIn(it.children); if(r) return r; }
+    }
+    return null;
+}
+function rootLabel(){return isMemoMode()?'最上層（メモ）':'最上層';}
+function ctxParentKey(ctx){
+    return (!ctx.parentFolder||ctx.parentFolder.memoRoot===true)?'root':ctx.parentFolder.id;
+}
+function persistAppData(){
+    try{ localStorage.setItem('n_d',JSON.stringify(d)); }catch(err){ console.error(err); }
+    try{ if(typeof setGlobalData==='function') setGlobalData(d); }catch(_){}
+    try{ if(typeof scheduleCloudSync==='function') scheduleCloudSync(); }catch(_){}
+}
+function updateModeBarUI(){
+    const w=document.getElementById('modeBtnWrite'), m=document.getElementById('modeBtnMemo'), h=document.getElementById('modeHint');
+    if(w) w.classList.toggle('on',!isMemoMode());
+    if(m) m.classList.toggle('on',isMemoMode());
+    if(w) w.setAttribute('aria-pressed',String(!isMemoMode()));
+    if(m) m.setAttribute('aria-pressed',String(isMemoMode()));
+    if(h) h.textContent=isMemoMode()?'「メモ」フォルダの中身だけを表示中':'';
+}
+// 起動時：保存してあったモードを復元（localStorage）
+function initAppModeOnLoad(){
+    let saved='write';
+    try{ saved=(localStorage.getItem('n_app_mode')==='memo')?'memo':'write'; }catch(_){}
+    appMode=saved;
+    window.__memoMode=(saved==='memo');
+    document.body.classList.toggle('memo-mode',window.__memoMode);
+    if(d&&Array.isArray(d.r)){
+        if(window.__memoMode) getMemoRootItem(true);
+        if(f&&!isItemInCurrentMode(f)){
+            let nf=findFirstFileIn(rootItemsView());
+            f=nf?nf.id:null;
+        }
+        window.f=f;
+        if(typeof setCurrentFileId==='function') setCurrentFileId(f);
+    }
+    updateModeBarUI();
+}
+// クラウドから受信したデータで d が丸ごと入れ替わった後の整合
+function memoAfterDataReplaced(){
+    if(!d||!Array.isArray(d.r)) return;
+    if(window.__memoMode) getMemoRootItem(true);
+    if(currentShelfFolderId&&!isItemInCurrentMode(currentShelfFolderId)) currentShelfFolderId=null;
+    if(pId&&!isItemInCurrentMode(pId)) pId=null;
+    if(f&&!isItemInCurrentMode(f)){
+        let nf=findFirstFileIn(rootItemsView());
+        f=nf?nf.id:null;
+    }
+}
+function setAppMode(mode){
+    mode=(mode==='memo')?'memo':'write';
+    if(mode===appMode){ updateModeBarUI(); return; }
+    try{ if(typeof flushPendingHeavyTask==='function') flushPendingHeavyTask(); }catch(_){}
+    try{ s(); }catch(err){ console.error(err); }          // 切替前に、いまの紙を元のモードのまま保存
+    appMode=mode;
+    window.__memoMode=(mode==='memo');
+    try{ localStorage.setItem('n_app_mode',mode); }catch(_){}
+    document.body.classList.toggle('memo-mode',window.__memoMode);
+    if(window.__memoMode) document.body.classList.remove('tate');
+    let created=false;
+    if(window.__memoMode&&!getMemoRootItem(false)){ getMemoRootItem(true); created=true; }
+    if(created) persistAppData();
+    if(currentShelfFolderId&&!isItemInCurrentMode(currentShelfFolderId)) currentShelfFolderId=null;
+    if(pId&&!isItemInCurrentMode(pId)) pId=null;
+    let target=null;
+    if(f&&isItemInCurrentMode(f)) target=f;
+    else{ let nf=findFirstFileIn(rootItemsView()); target=nf?nf.id:null; }
+    updateModeBarUI();
+    o(target);                                             // エディタを新しいモードの表示で作り直す
+    if(!target&&currentViewMode==='editor') showShelfView(null);
+    else{ r(); }
+    if(!window.__memoMode){ setTimeout(()=>{ try{ z(); v(); }catch(err){ console.error(err); } },0); }
+}
+
 let collapsedFolders=new Set();
 let currentModalItemId=null;
 
@@ -3155,7 +3338,7 @@ function updateFolderBreadcrumb(){
     let lbl=document.getElementById('currentFolderLabel');
     if(!lbl)return;
     let iconEl=document.getElementById('folderBreadcrumbIcon');
-    lbl.textContent = '最上層';
+    lbl.textContent = rootLabel();
     lbl.title = '最上層の一覧を表示';
     let folderColor = '#2563eb';
     if(typeof getGlobalFolderTheme === 'function'){
@@ -3189,6 +3372,7 @@ function isDescendantOrSelf(folderItem, checkId){
 }
 
 function getChapterStats(item){
+    if(window.__memoMode) return { chars:0, withoutSpaces:0, dialogueChars:0, lines:0 };   // メモ専用モード：文字数計算はしない
     let content=(item.id===f)?e.innerHTML:(item.content||'');
     let pureLines=getEditorPureTextFromHtml(content);
     let st=countCharsFromLines(pureLines);
@@ -3286,7 +3470,7 @@ function reorderTreeItem(sourceId, targetId, position){
     if(position === 'root-end'){
         // 最上層（ルート）の末尾へ移動
         sourceCtx.list.splice(sourceCtx.index, 1);
-        d.r.push(itemToMove);
+        rootItemsTarget().push(itemToMove);
     } else if(position === 'inside'){
         // フォルダ内部へ移動
         let targetItem = g(targetId);
@@ -3534,7 +3718,8 @@ function initTreeDragAndDropTouch(){
 
 function r(){
     t.innerHTML='';
-    if(!d.r||d.r.length===0){
+    const rootView=rootItemsView();
+    if(!rootView||rootView.length===0){
         let emptyDiv=document.createElement('div');
         emptyDiv.style.color='#94a3b8';
         emptyDiv.style.fontSize='11px';
@@ -3542,7 +3727,7 @@ function r(){
         emptyDiv.textContent='「+紙」を押して作成してください';
         t.appendChild(emptyDiv);
     }else{
-        d.r.forEach(i=>t.appendChild(m(i,null,0)));
+        rootView.forEach(i=>t.appendChild(m(i,null,0)));
     }
     let tEnd=document.createElement('div');
     tEnd.id='treeDropEndIndicator';
@@ -3894,7 +4079,7 @@ function a(isF, optTargetFolderId=null){
     let label=document.getElementById('createModalLabel');
     let input=document.getElementById('createModalInput');
     
-    let targetName='最上層';
+    let targetName=rootLabel();
     if(createModalTargetFolderId){
         let targetP=g(createModalTargetFolderId);
         if(targetP)targetName=targetP.name;
@@ -4104,7 +4289,7 @@ function submitCreateModal(){
         if(createModalIsFolder){
             ni.children=[];
         }else{
-            ni.content='<div>　<br></div>';
+            ni.content=window.__memoMode?'<div><br></div>':'<div>　<br></div>';
         }
         
         let targetId=createModalTargetFolderId||pId;
@@ -4115,20 +4300,21 @@ function submitCreateModal(){
                 p.children.push(ni);
                 collapsedFolders.delete(p.id);
             }else{
-                d.r.push(ni);
+                rootItemsTarget().push(ni);
             }
         }else{
-            d.r.push(ni);
+            rootItemsTarget().push(ni);
         }
         s();
         if(!createModalIsFolder){
             f=id;
-            initialNewPaperSpacingFileId=id;
+            if(!window.__memoMode) initialNewPaperSpacingFileId=id;
             o(f);
             if(currentViewMode==='shelf'){
                 showEditorView();
             }
-            setInitialNewPaperCursor();
+            if(window.__memoMode){ setTimeout(()=>{ try{ e.focus(); }catch(_){} },60); }
+            else setInitialNewPaperCursor();
         }
         r();
     } catch(err) {
@@ -4197,6 +4383,9 @@ function updateModalContent(id){
         }
     }
     
+    if(statsEl&&window.__memoMode){
+        statsEl.querySelectorAll('div').forEach(dv=>{ if(/文字数|セリフ/.test(dv.textContent)) dv.remove(); });
+    }
     let inputEl=document.getElementById('modalRenameInput');
     if(inputEl){
         inputEl.value=it.name;
@@ -4222,7 +4411,7 @@ function updateModalContent(id){
         targetSelect.innerHTML='';
         let rootOpt=document.createElement('option');
         rootOpt.value='root';
-        rootOpt.textContent='最上層';
+        rootOpt.textContent=rootLabel();
         targetSelect.appendChild(rootOpt);
         
         function populateOptions(items, depth=0){
@@ -4237,8 +4426,8 @@ function updateModalContent(id){
                 }
             }
         }
-        populateOptions(d.r, 0);
-        let curPid=ctx.parentFolder?ctx.parentFolder.id:'root';
+        populateOptions(rootItemsView(), 0);
+        let curPid=ctxParentKey(ctx);
         targetSelect.value=curPid;
     }
     
@@ -4466,7 +4655,7 @@ function moveModalItemToFolder(){
     let ctx=findItemContext(currentModalItemId);
     if(!ctx)return;
     
-    let curParentId=ctx.parentFolder?ctx.parentFolder.id:'root';
+    let curParentId=ctxParentKey(ctx);
     if(curParentId===targetFolderId){
         closeItemModal();
         return;
@@ -4475,7 +4664,7 @@ function moveModalItemToFolder(){
     ctx.list.splice(ctx.index,1);
     
     if(targetFolderId==='root'){
-        d.r.push(ctx.item);
+        rootItemsTarget().push(ctx.item);
     }else{
         let tf=g(targetFolderId);
         if(tf&&tf.type==='folder'){
@@ -4483,7 +4672,7 @@ function moveModalItemToFolder(){
             tf.children.push(ctx.item);
             collapsedFolders.delete(tf.id);
         }else{
-            d.r.push(ctx.item);
+            rootItemsTarget().push(ctx.item);
         }
     }
     s();
@@ -4522,7 +4711,7 @@ function deleteModalItem(){
     }
     
     if(wasActive){
-        let nextF=findFirstFile(d.r);
+        let nextF=findFirstFile(rootItemsView());
         if(nextF){
             f=nextF.id;
             o(f);
@@ -4550,7 +4739,7 @@ function getFolderScopeFiles(){
                 targetItems = folder.children;
             }
         } else {
-            targetItems = d.r || [];
+            targetItems = rootItemsView();
         }
     } else {
         if(f){
@@ -4558,7 +4747,7 @@ function getFolderScopeFiles(){
             let cur = g(f);
             return (cur && cur.type === 'file') ? [cur] : [];
         } else {
-            targetItems = d.r || [];
+            targetItems = rootItemsView();
         }
     }
     
@@ -4582,8 +4771,8 @@ function tgRep(){
     const isHidden=(rb.style.display==='none'||!rb.style.display);
     rb.style.display=isHidden?'flex':'none';
     const b=document.getElementById('b');
-    b.style.top=isHidden?'92px':'50px';
-    b.style.height=isHidden?'calc(100% - 92px)':'calc(100% - 50px)';
+    b.style.top=isHidden?'calc(var(--mbh,26px) + 92px)':'calc(var(--mbh,26px) + 50px)';
+    b.style.height=isHidden?'calc(100% - var(--mbh,26px) - 92px)':'calc(100% - var(--mbh,26px) - 50px)';
     if(isHidden){
         document.getElementById('rFrom').focus();
         document.getElementById('repMsg').textContent='';
@@ -5439,8 +5628,8 @@ function toggleFolderSearchBar(){
     
     sb.style.display = isHidden ? 'flex' : 'none';
     const b = document.getElementById('b');
-    b.style.top = isHidden ? '92px' : '50px';
-    b.style.height = isHidden ? 'calc(100% - 92px)' : 'calc(100% - 50px)';
+    b.style.top = isHidden ? 'calc(var(--mbh,26px) + 92px)' : 'calc(var(--mbh,26px) + 50px)';
+    b.style.height = isHidden ? 'calc(100% - var(--mbh,26px) - 92px)' : 'calc(100% - var(--mbh,26px) - 50px)';
     
     if(isHidden){
         const input = document.getElementById('folderSearchInput');
@@ -5467,7 +5656,7 @@ function _executeFolderSearchCore(){
         return;
     }
     
-    let scopeItems = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : (d.r || []);
+    let scopeItems = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : rootItemsView();
     let matchingFolders = 0;
     let matchingFiles = 0;
     
@@ -5878,7 +6067,7 @@ function openFolderSaveTxtModal(folderId){
     currentFolderSaveTargetId = folderId;
 
     let targetTitle = '最上層（すべての紙）';
-    let itemsToSearch = d.r || [];
+    let itemsToSearch = rootItemsView();
 
     if(folderId){
         let folder = g(folderId);
@@ -6346,6 +6535,12 @@ let pendingCleanLines=false;
 // 文字のマス入れ（空白ハイライト・添字1マス化・スパンクリーン）、文字数カウント、保存を一括実行
 function runHeavyTask(){
     if(isComposing) return;
+    if(window.__memoMode){
+        // メモ専用モード：マス入れ・空白ハイライト・文字数カウントは行わず、保存だけする
+        try{ s(); }catch(err){ console.error(err); }
+        try{ localStorage.setItem('n_r',e.innerHTML); }catch(err){}
+        return;
+    }
     const mCont = document.querySelector('.m');
     const savedScrollTop = mCont ? mCont.scrollTop : 0;
     if(pendingCleanLines){
@@ -6458,7 +6653,7 @@ e.oninput=()=>{
     // 中身は一切書き換えず、幅の再計算とカーソル位置の描き直しだけをその場でやり直す。
     // フラグ(新規作成時のみtrue)ではなく、実際の文字数で判定する。
     // 「既存の文字を全部消してから打つ」「サイズ適用直後に打つ」でも同じ対策が働くようにするため。
-    const isFirstCharNow = e.innerText.trim().length <= 1;
+    const isFirstCharNow = window.__memoMode ? false : (e.innerText.trim().length <= 1);
     if(isFirstCharNow){
         if(typeof diagLogCssVars === 'function') diagLogCssVars('最初の入力(実文字数判定)');
         try{
@@ -6843,9 +7038,10 @@ const toolDefs={
     'tool_copy':{name:'特殊コピー\nプレーンコード化',desc:'装飾タグを除去しプレーンテキストとしてコピー'},
     'tool_fx':{name:'半角→全角',desc:'半角空白・英数記号を全角1マス文字に変換'},
     'tool_area':{name:'領域',desc:'サイドバー・ツールバー・タイトルバーの配色や、ツールボタンの名前・改行・情報設定'},
-    'tool_sync':{name:'クラウド同期\n/ アカウント',desc:'Supabaseによるデータのクラウド同期・保存・復元とログイン'}
+    'tool_sync':{name:'クラウド同期\n/ アカウント',desc:'Supabaseによるデータのクラウド同期・保存・復元とログイン'},
+    'tool_devices':{name:'端末一覧',desc:'同期済み端末の一覧表示と、見覚えのない端末の削除'}
 };
-const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_save_docx','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync'];
+const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_save_docx','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync','tool_devices'];
 
 function getToolOrder(){
     let saved=localStorage.getItem('n_tool_order_v9')||localStorage.getItem('n_tool_order_v8')||localStorage.getItem('n_tool_order_v7')||localStorage.getItem('n_tool_order_v6');
@@ -8022,6 +8218,7 @@ window.addEventListener('touchend', (ev)=>{
 }, {passive:true});
 
 function handleCellClick(ev){
+    if(window.__memoMode) return;   // メモ専用モード：ブラウザ標準のカーソル配置に任せる
     if(!ev || !ev.target) return;
     let sel = window.getSelection();
     if(sel && !sel.isCollapsed) return;
@@ -8141,6 +8338,7 @@ e.addEventListener('mousedown',()=>{
     }
 });
 e.addEventListener('click',(ev)=>{
+    if(window.__memoMode) return;
     if(touchHandled && (Date.now() - (lastTouchPos?.time || 0) < 500)) return;
     const mCont = document.querySelector('.m');
     const savedScrollTop = mCont ? mCont.scrollTop : 0;
@@ -8761,7 +8959,7 @@ function restoreTrashItem(idx){
     if(!d.trash || !d.trash[idx]) return;
     let target = d.trash[idx];
     let restored = cloneItemWithNewIds(target);
-    d.r.push(restored);
+    rootItemsTarget().push(restored);
     d.trash.splice(idx, 1);
     s();
     r();
@@ -10122,6 +10320,7 @@ async function initSupabaseAuth(){
         }
         updateSyncUiState();
         if(event === 'SIGNED_IN' && currentUser && (!prevUser || prevUser.id !== currentUser.id)){
+            registerDevice(true);
             await pullFromCloud(false);
         }
     });
@@ -10132,6 +10331,7 @@ async function initSupabaseAuth(){
             currentUser = session.user;
             if(!window.isPasswordRecoveryMode && !isRecoveryUrl){
                 updateSyncUiState();
+                registerDevice(true);
                 await pullFromCloud(false);
             }
         } else {
@@ -10259,6 +10459,129 @@ function scheduleCloudSync(){
     }, 1500);
 }
 
+
+/* ===== 同期済み端末の一覧（Supabase: user_devices） ===== */
+const DEVICE_ID_KEY='n_device_id';
+let lastDeviceUpsertAt=0;
+function getDeviceId(){
+    let id=null;
+    try{ id=localStorage.getItem(DEVICE_ID_KEY); }catch(_){}
+    if(!id){
+        try{
+            id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID()
+              :'dev-'+Date.now().toString(36)+'-'+Array.from({length:4},()=>Math.random().toString(36).slice(2,8)).join('');
+        }catch(_){ id='dev-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12); }
+        try{ localStorage.setItem(DEVICE_ID_KEY,id); }catch(_){}
+    }
+    return id;
+}
+function detectDeviceName(){
+    const ua=navigator.userAgent||'';
+    const touch=(navigator.maxTouchPoints||0)>1;
+    let os='不明な端末';
+    if(/iPhone/.test(ua)) os='iPhone';
+    else if(/iPad/.test(ua)||(/Macintosh/.test(ua)&&touch)) os='iPad';      // iPadOSはMacを名乗る
+    else if(/Android/.test(ua)) os=/Mobile/.test(ua)?'Android スマホ':'Android タブレット';
+    else if(/Windows/.test(ua)) os='Windows';
+    else if(/Macintosh|Mac OS X/.test(ua)) os='Mac';
+    else if(/CrOS/.test(ua)) os='Chromebook';
+    else if(/Linux/.test(ua)) os='Linux';
+    let br='ブラウザ';
+    if(/EdgiOS|EdgA|Edg\//.test(ua)) br='Edge';
+    else if(/OPR\/|Opera/.test(ua)) br='Opera';
+    else if(/FxiOS|Firefox/.test(ua)) br='Firefox';
+    else if(/CriOS|Chrome\//.test(ua)) br='Chrome';
+    else if(/Safari\//.test(ua)) br='Safari';
+    return os+' / '+br;
+}
+async function registerDevice(force){
+    try{
+        const sb=getSupabase();
+        if(!sb||!currentUser) return false;
+        const now=Date.now();
+        if(!force&&now-lastDeviceUpsertAt<20000) return true;   // 自動同期が続いても20秒に1回まで
+        lastDeviceUpsertAt=now;
+        const { error }=await sb.from('user_devices').upsert({
+            user_id:currentUser.id,
+            device_id:getDeviceId(),
+            device_name:detectDeviceName(),
+            last_synced_at:new Date().toISOString()
+        },{ onConflict:'user_id,device_id' });
+        if(error){ console.warn('user_devices upsert error:',error.message); return false; }
+        return true;
+    }catch(err){ console.warn('registerDevice failed:',err); return false; }
+}
+async function openDeviceModal(){
+    const m=document.getElementById('deviceModal');
+    if(!m) return;
+    m.style.display='flex';
+    await renderDeviceList();
+}
+function closeDeviceModal(){
+    const m=document.getElementById('deviceModal');
+    if(m) m.style.display='none';
+}
+async function renderDeviceList(){
+    const box=document.getElementById('deviceListBox');
+    const note=document.getElementById('deviceListNote');
+    if(!box) return;
+    const msg=(t,c)=>{ box.innerHTML='<div style="text-align:center;padding:24px 10px;font-size:12px;color:'+(c||'#64748b')+'">'+escapeHtml(t)+'</div>'; };
+    if(note) note.textContent='';
+    const sb=getSupabase();
+    if(!sb){ msg('クラウド機能を利用できません（通信状況を確認してください）。','#b91c1c'); return; }
+    if(!currentUser){ msg('端末一覧を見るには、先にログインしてください。'); return; }
+    msg('読み込み中…');
+    await registerDevice(true);                       // 今の端末を最新にしてから一覧を取得
+    const { data, error }=await sb.from('user_devices')
+        .select('device_id,device_name,last_synced_at')
+        .eq('user_id',currentUser.id)
+        .order('last_synced_at',{ascending:false});
+    if(error){
+        msg('端末一覧を取得できません: '+error.message+'（user_devices テーブルが未作成の可能性があります）','#b91c1c');
+        return;
+    }
+    if(!data||data.length===0){ msg('登録された端末はまだありません。'); return; }
+    const me=getDeviceId();
+    box.innerHTML='';
+    data.forEach(row=>{
+        const isMe=row.device_id===me;
+        const card=document.createElement('div');
+        card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid '+(isMe?'#86efac':'#e2e8f0')+';background:'+(isMe?'#f0fdf4':'#fff')+';border-radius:6px';
+        const info=document.createElement('div');
+        info.style.cssText='flex:1;min-width:0';
+        info.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+            +'<span style="font-size:13px;font-weight:bold;color:#1e293b">'+escapeHtml(row.device_name||'不明な端末')+'</span>'
+            +(isMe?'<span style="font-size:10px;font-weight:bold;padding:1px 6px;border-radius:999px;background:#16a34a;color:#fff">この端末</span>':'')
+            +'</div>'
+            +'<div style="font-size:11px;color:#64748b;margin-top:2px">最終同期: '+escapeHtml(formatSyncDate(row.last_synced_at))+'</div>'
+            +'<div style="font-size:10px;color:#94a3b8;margin-top:1px">端末ID: …'+escapeHtml(String(row.device_id).slice(-6))+'</div>';
+        card.appendChild(info);
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.textContent='削除';
+        if(isMe){
+            btn.disabled=true;
+            btn.title='いま使っている端末は削除できません';
+            btn.style.cssText='background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:not-allowed;flex-shrink:0';
+        }else{
+            btn.style.cssText='background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;flex-shrink:0';
+            btn.onclick=()=>deleteDevice(row.device_id,row.device_name);
+        }
+        card.appendChild(btn);
+        box.appendChild(card);
+    });
+    if(note) note.textContent=data.length+' 台が登録されています';
+}
+async function deleteDevice(deviceId,name){
+    const sb=getSupabase();
+    if(!sb||!currentUser) return;
+    if(deviceId===getDeviceId()){ alert('いま使っている端末は削除できません。'); return; }
+    if(!confirm('「'+(name||'この端末')+'」を一覧から削除しますか？\n\n※一覧から消えるだけで、その端末のログイン自体は取り消されません。\n見覚えのない端末がある場合は、パスワードの変更もご検討ください。')) return;
+    const { error }=await sb.from('user_devices').delete().eq('user_id',currentUser.id).eq('device_id',deviceId);
+    if(error){ alert('削除に失敗しました: '+error.message); return; }
+    await renderDeviceList();
+}
+
 async function pushToCloud(){
     const sb = getSupabase();
     if(!sb || !currentUser) return;
@@ -10284,6 +10607,7 @@ async function pushToCloud(){
         } else {
             lastSyncTimestamp = new Date();
             setSyncStatusBadge('synced');
+            registerDevice();
         }
     } catch(err){
         console.error('Supabase push exception:', err);
@@ -10313,6 +10637,7 @@ async function pullFromCloud(isManual = false){
             d = data.data.d;
             if(data.data.f) f = data.data.f;
             if(!d.trash) d.trash = [];
+            try{ memoAfterDataReplaced(); }catch(err){ console.error(err); }
             localStorage.setItem('n_d', JSON.stringify(d));
             if(f) localStorage.setItem('n_c', f);
             if(data.data.sw && typeof l !== 'undefined' && l){
@@ -10325,6 +10650,7 @@ async function pullFromCloud(isManual = false){
             updateCurrentStoryDisplay();
             lastSyncTimestamp = data.updated_at ? new Date(data.updated_at) : new Date();
             setSyncStatusBadge('synced');
+            registerDevice();
             if(isManual) alert('クラウドから最新データを復元しました。');
         } else {
             // クラウドにデータがまだ無い場合はローカルデータを初登録
@@ -10843,8 +11169,7 @@ try{
                 if(!parent.children) parent.children = [];
                 targetList = parent.children;
             }else{
-                if(!d.r) d.r = [];
-                targetList = d.r;
+                targetList = rootItemsTarget();
             }
             targetList.push(newItem);
 
@@ -11714,6 +12039,22 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 </div>
 
 <!-- Supabase クラウド同期・アカウントモーダル -->
+<div id="deviceModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeDeviceModal()">
+  <div class="modal-card" style="max-width:420px;display:flex;flex-direction:column" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div style="font-weight:bold;font-size:14px;color:#1e293b">📱 同期済みの端末</div>
+      <button type="button" onclick="closeDeviceModal()" style="background:none;border:none;font-size:18px;cursor:pointer;color:#64748b;padding:0 4px;line-height:1" title="閉じる">✕</button>
+    </div>
+    <div class="modal-body" style="padding:14px;gap:10px">
+      <div style="font-size:11px;color:#64748b;line-height:1.5">このアカウントでログイン・同期した端末の一覧です（ブラウザごとに別の端末として表示されます）。見覚えのない端末は「削除」で一覧から外せます。</div>
+      <div id="deviceListBox" style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow-y:auto"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span id="deviceListNote" style="font-size:10.5px;color:#94a3b8"></span>
+        <button type="button" onclick="renderDeviceList()" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer">🔄 更新</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="syncModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeSyncModal()">
   <div class="modal-card" style="max-width:390px;display:flex;flex-direction:column" onclick="event.stopPropagation()">
     <div class="modal-header">
@@ -11747,6 +12088,9 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
           </button>
           <button type="button" onclick="openSafetySnapshotsModal()" id="syncSnapshotBtn" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;padding:7px 12px;border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f1f5f9'">
             <span>🛡️ 安全バックアップ履歴を確認・復元</span>
+          </button>
+          <button type="button" onclick="openDeviceModal()" id="syncDevicesBtn" style="background:#f5f3ff;color:#5b21b6;border:1px solid #ddd6fe;padding:7px 12px;border-radius:6px;font-size:11.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
+            <span>📱 同期済み端末の一覧</span>
           </button>
         </div>
 
