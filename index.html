@@ -889,6 +889,7 @@ const APP_REVISIONS = [
     { n: 45, date: '2026-11-27', text: '機能追加：右側ツールバーの「特殊コピー」の下に「部分特殊コピー」ボタンを追加。押す→範囲を選択→画面下の［実行］で、選んだ部分だけを特殊コピーと同じ変換（装飾・マーク除去）でコピー。既存の「特殊コピー」（全文）は変更なし' },
     { n: 46, date: '2026-12-13', text: '機能追加：画面最上部に「執筆モード／メモ専用モード」の切替スイッチを追加（選択はlocalStorage n_app_mode に保存）。メモ専用モードでは縦書き・マス目・改ページ線・文字数制限・セリフカウント・()変換・ホモグラフ検出・Word出力・ノート合成/分割を非表示にし、横書きのシンプル表示に固定して、マス入れ・空白ハイライト・文字数カウント等の重いリアルタイム処理をスキップ。最上層の「メモ（Memo）」フォルダ（名前が メモ / Memo のものも認識）の中身はメモ専用モードの時だけ、それ以外は執筆モードの時だけ表示。多重フォルダとクラウド同期はどちらのモードでもそのまま利用可能。既存データは変更・削除しない' },
     { n: 47, date: '2026-12-13', text: '機能追加：同期済み端末の一覧。ブラウザごとに固有のdevice_idを生成(localStorage n_device_id)し、ログイン・同期のたびにSupabaseのuser_devicesへ端末名(OS/ブラウザ)と最終同期日時をupsert。ツールバーの「端末一覧」から一覧(この端末バッジ付き)の確認と、見覚えのない端末の削除が可能' },
+    { n: 48, date: '2026-12-13', text: '修正：端末一覧モーダルが同期モーダルの下に隠れる問題を修正(z-index)／更新ボタンに更新中表示と更新時刻を追加／端末登録(upsert)の失敗理由をモーダル内に表示' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -10507,9 +10508,10 @@ async function registerDevice(force){
             device_name:detectDeviceName(),
             last_synced_at:new Date().toISOString()
         },{ onConflict:'user_id,device_id' });
-        if(error){ console.warn('user_devices upsert error:',error.message); return false; }
+        if(error){ console.error('user_devices upsert error:',error); window.__deviceLastError=(error.message||String(error))+(error.code?' ['+error.code+']':''); return false; }
+        window.__deviceLastError=null;
         return true;
-    }catch(err){ console.warn('registerDevice failed:',err); return false; }
+    }catch(err){ console.error('registerDevice failed:',err); window.__deviceLastError=(err&&err.message)||String(err); return false; }
 }
 async function openDeviceModal(){
     const m=document.getElementById('deviceModal');
@@ -10531,16 +10533,22 @@ async function renderDeviceList(){
     if(!sb){ msg('クラウド機能を利用できません（通信状況を確認してください）。','#b91c1c'); return; }
     if(!currentUser){ msg('端末一覧を見るには、先にログインしてください。'); return; }
     msg('読み込み中…');
-    await registerDevice(true);                       // 今の端末を最新にしてから一覧を取得
+    const refreshBtn=document.getElementById('deviceRefreshBtn');
+    if(refreshBtn){ refreshBtn.disabled=true; refreshBtn.textContent='⏳ 更新中…'; }
+    const minWait=new Promise(r=>setTimeout(r,500));   // 一瞬で終わっても「更新した」と分かるように
+    const regOk=await registerDevice(true);           // 今の端末を最新にしてから一覧を取得
     const { data, error }=await sb.from('user_devices')
         .select('device_id,device_name,last_synced_at')
         .eq('user_id',currentUser.id)
         .order('last_synced_at',{ascending:false});
+    await minWait;
+    if(refreshBtn){ refreshBtn.disabled=false; refreshBtn.textContent='🔄 更新'; }
     if(error){
-        msg('端末一覧を取得できません: '+error.message+'（user_devices テーブルが未作成の可能性があります）','#b91c1c');
+        msg('端末一覧を取得できません: '+error.message+'（テーブル名・RLS設定を確認してください）','#b91c1c');
         return;
     }
-    if(!data||data.length===0){ msg('登録された端末はまだありません。'); return; }
+    const regErr=regOk?'':('この端末の登録に失敗しました: '+(window.__deviceLastError||'原因不明')+'\n（user_devices のテーブル構成・RLSポリシー・権限(grant)を確認してください）');
+    if(!data||data.length===0){ msg(regErr||'登録された端末はまだありません。','#b91c1c'); return; }
     const me=getDeviceId();
     box.innerHTML='';
     data.forEach(row=>{
@@ -10570,7 +10578,13 @@ async function renderDeviceList(){
         card.appendChild(btn);
         box.appendChild(card);
     });
-    if(note) note.textContent=data.length+' 台が登録されています';
+    if(regErr){
+        const w=document.createElement('div');
+        w.style.cssText='font-size:11px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 8px;white-space:pre-wrap';
+        w.textContent=regErr;
+        box.insertBefore(w,box.firstChild);
+    }
+    if(note){ const t=new Date(); note.textContent=data.length+' 台が登録されています（'+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')+':'+String(t.getSeconds()).padStart(2,'0')+' 更新）'; }
 }
 async function deleteDevice(deviceId,name){
     const sb=getSupabase();
@@ -12039,7 +12053,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 </div>
 
 <!-- Supabase クラウド同期・アカウントモーダル -->
-<div id="deviceModal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeDeviceModal()">
+<div id="deviceModal" class="modal-overlay" style="display:none;z-index:10000" onclick="if(event.target===this)closeDeviceModal()">
   <div class="modal-card" style="max-width:420px;display:flex;flex-direction:column" onclick="event.stopPropagation()">
     <div class="modal-header">
       <div style="font-weight:bold;font-size:14px;color:#1e293b">📱 同期済みの端末</div>
@@ -12050,7 +12064,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
       <div id="deviceListBox" style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow-y:auto"></div>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span id="deviceListNote" style="font-size:10.5px;color:#94a3b8"></span>
-        <button type="button" onclick="renderDeviceList()" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer">🔄 更新</button>
+        <button type="button" id="deviceRefreshBtn" onclick="renderDeviceList()" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer">🔄 更新</button>
       </div>
     </div>
   </div>
