@@ -311,7 +311,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <button id="tool_search_folder" class="tool-item" onclick="toggleFolderSearchBar()" style="background:transparent;border:none;color:#0369a1;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="現在開いているフォルダ内やノート内の語句を検索">開フォルダ内<br>検索</button>
 <button id="tool_selcount" class="tool-item" onclick="tgSelCount()" style="background:transparent;border:none;color:#1e40af;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="文字選択時の文字数ポップアップ（5秒間）のON/OFF">選択文字数<br>ON</button>
 <button id="tool_area" class="tool-item" onclick="openToolbarColorModal(event)" style="background:transparent;border:none;color:#334155;font-weight:bold;font-size:11px;padding:2px 4px;white-space:nowrap" title="領域の設定（各ツールの文字色設定）">領域</button>
-<span id="storageUsageLabel" title="ブラウザの保存容量の使用率（目安。約5MBが上限）" style="margin-left:auto;font-size:11px;font-weight:bold;line-height:1.15;color:#475569;text-align:center;white-space:nowrap;flex-shrink:0;padding:2px 4px">保存<br>--%</span>
+<span id="storageUsageLabel" title="ブラウザの保存容量の使用率（目安。約5MBが上限）" style="margin-left:auto;font-size:11px;font-weight:bold;line-height:1.15;color:#475569;text-align:center;white-space:nowrap;flex-shrink:0;padding:2px 4px">保存容量<br>--%</span>
 <button id="tool_sync" class="tool-item" onclick="openSyncModal()" style="background:transparent;border:none;color:#2563eb;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="クラウド同期とアカウント"><span id="toolSyncStatusIcon">☁️</span><br><span id="toolSyncStatusText">未ログイン</span></button>
 <button id="tool_devices" class="tool-item" onclick="openDeviceModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="同期済み端末の一覧（見覚えのない端末の削除）">📱<br>端末一覧</button>
 <span id="cssVarDiagLabel" style="font-size:9px;line-height:1.2;color:#0f766e;font-family:monospace;white-space:pre;padding:2px 4px;flex-shrink:0" title="--cs/--cols の変化（確定・入力のたびに更新）">cs:-- </span>
@@ -3313,7 +3313,7 @@ function checkStorageUsage(force){
     const pct=Math.min(999,Math.round(ratio*100));
     const lab=document.getElementById('storageUsageLabel');
     if(lab){
-        lab.innerHTML='保存<br>'+(ratio<0.1?(ratio*100).toFixed(1):pct)+'%';
+        lab.innerHTML='保存容量<br>'+(ratio<0.1?(ratio*100).toFixed(1):pct)+'%';
         lab.style.color=ratio>=STORAGE_DANGER_RATIO?'#b91c1c':(ratio>=STORAGE_WARN_RATIO?'#b45309':'#475569');
     }
     if(ratio>=STORAGE_DANGER_RATIO){
@@ -3341,6 +3341,24 @@ function writeAppDataToStorage(){
 }
 setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
 // ===== 保存容量の内訳表示（読み取り専用。データは一切書き換えない） =====
+function showSnapshotDbUsage(out,size){
+  const fail=()=>{ out.textContent='IndexedDB：読み取れませんでした'; };
+  try{
+    const req=indexedDB.open('novel-editor-snapshots',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('kv');
+    req.onerror=fail;
+    req.onsuccess=()=>{
+      const db=req.result, get=db.transaction('kv').objectStore('kv').get('list');
+      get.onerror=()=>{ db.close(); fail(); };
+      get.onsuccess=()=>{
+        const list=get.result||[];
+        out.textContent='IndexedDBの控え：'+(list.length?list.length+'個、約'+size(JSON.stringify(list).length):'まだありません')
+          +'\nlocalStorageの古い控え：'+(localStorage.getItem('n_safety_snapshots')===null?'なし':'あり');
+        db.close();
+      };
+    };
+  }catch(_){ fail(); }
+}
 function showStorageBreakdown(){
   const sum={text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[], others=[];
   let nd=0;
@@ -3397,6 +3415,9 @@ function showStorageBreakdown(){
     box.appendChild(el('div','font-weight:bold;margin-top:14px','「設定・その他」の大きい項目 上位5件'));
     others.sort((a,b)=>b.size-a.size).slice(0,5).forEach(x=>row(x.name,x.size));
   }
+  const idb=el('div','margin-top:14px;padding-top:8px;border-top:1px solid #e2e8f0;white-space:pre-line','IndexedDB：確認中…');
+  box.appendChild(idb);
+  showSnapshotDbUsage(idb,size);
   const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
   close.type='button'; box.appendChild(close); back.appendChild(box);
   const onKey=ev=>{ if(ev.key==='Escape') done(); };
