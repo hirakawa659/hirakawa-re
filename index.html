@@ -3342,7 +3342,7 @@ function writeAppDataToStorage(){
 setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
 // ===== 保存容量の内訳表示（読み取り専用。データは一切書き換えない） =====
 function showSnapshotDbUsage(out,size){
-  const fail=()=>{ out.textContent='IndexedDB：読み取れませんでした'; };
+  const fail=()=>{ out.textContent='読み取れませんでした'; };
   try{
     const req=indexedDB.open('novel-editor-snapshots',1);
     req.onupgradeneeded=()=>req.result.createObjectStore('kv');
@@ -3352,8 +3352,8 @@ function showSnapshotDbUsage(out,size){
       get.onerror=()=>{ db.close(); fail(); };
       get.onsuccess=()=>{
         const list=get.result||[];
-        out.textContent='IndexedDBの控え：'+(list.length?list.length+'個、約'+size(JSON.stringify(list).length):'まだありません')
-          +'\nlocalStorageの古い控え：'+(localStorage.getItem('n_safety_snapshots')===null?'なし':'あり');
+        out.textContent='安全バックアップの控え：'+(list.length?list.length+'個、約'+size(JSON.stringify(list).length):'まだありません')
+          ;
         db.close();
       };
     };
@@ -3395,6 +3395,7 @@ function showStorageBreakdown(){
   const box=el('div','background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;max-height:85vh;overflow:auto;font:13px/1.6 sans-serif;text-align:left');
   box.setAttribute('role','dialog'); box.setAttribute('aria-label','保存容量の内訳');
   box.appendChild(el('div','font-weight:bold;font-size:15px','保存容量の内訳（目安）'));
+  box.appendChild(el('div','font-weight:bold;font-size:14px;margin:8px 0 2px;padding:4px 8px;border-radius:6px;background:#dbeafe','① localStorage（上限あり・%の対象）'));
   box.appendChild(el('div','margin-bottom:8px','使用 '+size(used)+' / 約'+size(STORAGE_LIMIT_CHARS)+'（'+pct(used)+'）'));
   const row=(label,n)=>{
     const line=el('div','display:flex;justify-content:space-between;gap:8px;margin-top:6px');
@@ -3415,7 +3416,8 @@ function showStorageBreakdown(){
     box.appendChild(el('div','font-weight:bold;margin-top:14px','「設定・その他」の大きい項目 上位5件'));
     others.sort((a,b)=>b.size-a.size).slice(0,5).forEach(x=>row(x.name,x.size));
   }
-  const idb=el('div','margin-top:14px;padding-top:8px;border-top:1px solid #e2e8f0;white-space:pre-line','IndexedDB：確認中…');
+  const idb=el('div','white-space:pre-line','確認中…');
+  box.appendChild(el('div','font-weight:bold;font-size:14px;margin:8px 0 2px;padding:4px 8px;border-radius:6px;background:#dcfce7;margin-top:18px','② IndexedDB（①の%には含まれない）'));
   box.appendChild(idb);
   showSnapshotDbUsage(idb,size);
   const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
