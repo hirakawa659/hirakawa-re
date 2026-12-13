@@ -3327,7 +3327,19 @@ function checkStorageUsage(force){
 }
 // 原稿データ(n_d)の保存。失敗しても例外にせず、画面で気づけるようにする。成功したら true
 // 原稿(n_d)を書き込む唯一の入口（IndexedDB移行時はここを変える）。失敗したら例外を投げる
+// 他の画面で原稿が保存されたら、この画面は古いので保存を止めて再読み込みを促す
+window.addEventListener('storage',ev=>{
+  if(ev.key!=='n_d'||window.__staleTab||ev.newValue===JSON.stringify(d)) return;
+  window.__staleTab=true;
+  if(document.activeElement) document.activeElement.blur();
+  const back=document.createElement('div');
+  back.style.cssText='position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  back.innerHTML='<div role="alertdialog" style="background:#fff;color:#1e293b;border-radius:12px;padding:20px;max-width:340px;font:14px/1.7 sans-serif">別の画面で原稿が更新されました。<br>この画面は古いため、保存を止めています。<br><button type="button" style="margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:bold">再読み込みする</button></div>';
+  back.querySelector('button').onclick=()=>location.reload();
+  document.body.appendChild(back);
+});
 function saveManuscriptRaw(){
+  if(window.__staleTab) return; // 古い画面からは書き込まない
   localStorage.setItem('n_d',JSON.stringify(d));
 }
 // ブラウザに保存データを自動削除しないよう依頼（断られても動作は変わらない）
