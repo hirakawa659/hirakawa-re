@@ -24,7 +24,7 @@ app.get('/api/health', (req, res) => {
 // 公開してよいものだけを配信する。
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/src', express.static(path.join(__dirname, 'src'), { index: false, dotfiles: 'deny' }));
-app.use('/attached_assets', express.static(path.join(__dirname, 'attached_assets')));
+// attached_assets（開発用のスクリーンショット等）はサイトから使われていないため、公開しない
 
 const ROOT_FILES = ['icon.svg', 'apple-icon.png', 'icon-dark-32x32.png', 'icon-light-32x32.png'];
 for (const name of ROOT_FILES) {

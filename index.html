@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Novel Editor</title><meta name="theme-color" content="#ffffff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Novel Editor"><meta name="description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><meta property="og:title" content="Novel Editor"><meta property="og:description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png"><link rel="apple-touch-icon" sizes="167x167" href="/apple-touch-icon-167x167.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script type="module" src="/src/main.js"></script><style>
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Novel Editor</title><meta name="theme-color" content="#ffffff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Novel Editor"><meta name="description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><meta property="og:title" content="Novel Editor"><meta property="og:description" content="Grid-based Japanese novel writing editor with manuscript grid view, character counting, file management, and text correction tools"><link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png"><link rel="apple-touch-icon" sizes="167x167" href="/apple-touch-icon-167x167.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script><script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>')</script><script type="module" src="/src/main.js"></script><style>
 :root{
   --mbh:26px;
   --cs:32px;
@@ -1755,7 +1755,7 @@ window.onload=()=>{
             });
         }
         walkItems(d.r);
-        localStorage.setItem('n_d',JSON.stringify(d));
+        writeAppDataToStorage();
     }
     cleanAllStoriesInStorage();
     if(sw && clampCols(sw)!==null){ ensureColsOption(l, clampCols(sw)); l.value=String(clampCols(sw)); }
@@ -3189,7 +3189,7 @@ function s(){
             window.f = newId;
             if(typeof setCurrentFileId === 'function') setCurrentFileId(newId);
             localStorage.setItem('n_c', f);
-            localStorage.setItem('n_d', JSON.stringify(d));
+            writeAppDataToStorage();
             if(typeof setGlobalData === 'function') setGlobalData(d);
             r();
             updateCurrentStoryDisplay();
@@ -3200,7 +3200,7 @@ function s(){
     let i=g(f);
     if(i){
         i.content=e.innerHTML;
-        localStorage.setItem('n_d',JSON.stringify(d));
+        writeAppDataToStorage();
         if(typeof setGlobalData === 'function') setGlobalData(d);
         scheduleCloudSync();
     }
@@ -3262,8 +3262,80 @@ function rootLabel(){return isMemoMode()?'最上層（メモ）':'最上層';}
 function ctxParentKey(ctx){
     return (!ctx.parentFolder||ctx.parentFolder.memoRoot===true)?'root':ctx.parentFolder.id;
 }
+// ===== 保存の安全弁：保存失敗・容量の警告 =====
+// localStorage は多くのブラウザで約5MB（文字数換算で約500万字）が上限。
+// 超えると setItem が例外を投げ、保存されないまま気づかず書き続けてしまうため、警告バナーを出す。
+const STORAGE_LIMIT_CHARS=5*1024*1024;   // 目安値
+const STORAGE_WARN_RATIO=0.7, STORAGE_DANGER_RATIO=0.9;
+let storageBannerDismissedLevel=0, lastStorageCheckAt=0;
+function getLocalStorageUsageChars(){
+    let n=0;
+    try{
+        for(let i=0;i<localStorage.length;i++){
+            const k=localStorage.key(i);
+            n+=k.length+((localStorage.getItem(k)||'').length);
+        }
+    }catch(_){}
+    return n;
+}
+function hideStorageBanner(){
+    const b=document.getElementById('storageBanner');
+    if(b) b.remove();
+}
+function showStorageBanner(msg,level){
+    // level 1=注意(黄) 2=危険(橙) 3=保存失敗(赤)。×で閉じた段階以下の警告は、再読み込みするまで出さない
+    if(level<=storageBannerDismissedLevel && level<3) return;
+    let b=document.getElementById('storageBanner');
+    if(!b){
+        b=document.createElement('div');
+        b.id='storageBanner';
+        b.setAttribute('role','alert');
+        b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483000;display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:10px;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:640px;margin:0 auto';
+        const t=document.createElement('div'); t.id='storageBannerText'; t.style.flex='1';
+        const x=document.createElement('button'); x.type='button'; x.textContent='×'; x.setAttribute('aria-label','閉じる');
+        x.style.cssText='border:none;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit;padding:0 4px';
+        x.onclick=()=>{ storageBannerDismissedLevel=Math.max(storageBannerDismissedLevel,Number(b.dataset.level)||0); hideStorageBanner(); };
+        b.appendChild(t); b.appendChild(x);
+        document.body.appendChild(b);
+    }
+    const colors={1:['#fef3c7','#92400e'],2:['#ffedd5','#9a3412'],3:['#fee2e2','#991b1b']}[level]||['#fef3c7','#92400e'];
+    b.style.background=colors[0]; b.style.color=colors[1]; b.style.border='1px solid '+colors[1];
+    b.dataset.level=String(level);
+    document.getElementById('storageBannerText').textContent=msg;
+}
+function checkStorageUsage(force){
+    const now=Date.now();
+    if(!force && now-lastStorageCheckAt<30000) return;   // 保存のたびに全件を数えないよう間引く
+    lastStorageCheckAt=now;
+    const used=getLocalStorageUsageChars();
+    const ratio=used/STORAGE_LIMIT_CHARS;
+    const pct=Math.min(999,Math.round(ratio*100));
+    if(ratio>=STORAGE_DANGER_RATIO){
+        showStorageBanner('保存容量がほぼいっぱいです（約'+pct+'%）。このままだと保存できなくなります。「.txt保存」でバックアップを取り、不要な紙やゴミ箱の中身を整理してください。',2);
+    }else if(ratio>=STORAGE_WARN_RATIO){
+        showStorageBanner('保存容量が約'+pct+'%になりました。念のため「.txt保存」でバックアップを取ることをおすすめします。',1);
+    }else{
+        const b=document.getElementById('storageBanner');
+        if(b && Number(b.dataset.level)<3) hideStorageBanner();
+    }
+}
+// 原稿データ(n_d)の保存。失敗しても例外にせず、画面で気づけるようにする。成功したら true
+function writeAppDataToStorage(){
+    try{
+        localStorage.setItem('n_d',JSON.stringify(d));
+        const b=document.getElementById('storageBanner');
+        if(b && b.dataset.level==='3') hideStorageBanner();   // 保存できるようになったら失敗表示は消す
+        checkStorageUsage(false);
+        return true;
+    }catch(err){
+        console.error(err);
+        showStorageBanner('保存できていません（ブラウザの保存容量がいっぱいの可能性があります）。今の内容が消えるおそれがあります。すぐに「.txt保存」でバックアップを取ってください。',3);
+        return false;
+    }
+}
+setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
 function persistAppData(){
-    try{ localStorage.setItem('n_d',JSON.stringify(d)); }catch(err){ console.error(err); }
+    writeAppDataToStorage();
     try{ if(typeof setGlobalData==='function') setGlobalData(d); }catch(_){}
     try{ if(typeof scheduleCloudSync==='function') scheduleCloudSync(); }catch(_){}
 }
@@ -10796,7 +10868,7 @@ async function pullFromCloud(isManual = false){
             if(data.data.f) f = data.data.f;
             if(!d.trash) d.trash = [];
             try{ memoAfterDataReplaced(); }catch(err){ console.error(err); }
-            localStorage.setItem('n_d', JSON.stringify(d));
+            writeAppDataToStorage();
             if(f) localStorage.setItem('n_c', f);
             if(data.data.sw && typeof l !== 'undefined' && l){
                 l.value = data.data.sw;

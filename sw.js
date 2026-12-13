@@ -1,4 +1,4 @@
-const CACHE_NAME = 'novel-editor-v8';
+const CACHE_NAME = 'novel-editor-v9';
 const ASSETS = [
   '/',
   '/index.html',
@@ -59,8 +59,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 静的ファイルは Cache-First。取得失敗時に例外で落ちないようにする
+  // 静的ファイル（アイコン等）は「キャッシュを即返しつつ、裏で最新を取り直す」方式。
+  // 以前の Cache-First だと、画像を差し替えても CACHE_NAME を手で上げない限り古いまま残っていた。
+  // この方式なら、差し替え後に1〜2回開き直せば自動で新しいものに入れ替わる。
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req).catch(() => Response.error()))
+    caches.match(req).then((cached) => {
+      const network = fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => null);
+      if (cached) {
+        event.waitUntil(network);   // 返したあとも、更新の取得を最後まで続ける
+        return cached;
+      }
+      return network.then((res) => res || Response.error());
+    })
   );
 });
