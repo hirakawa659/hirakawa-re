@@ -3340,6 +3340,75 @@ function writeAppDataToStorage(){
     }
 }
 setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
+// ===== 保存容量の内訳表示（読み取り専用。データは一切書き換えない） =====
+function showStorageBreakdown(){
+  const sum={text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[];
+  let nd=0;
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i), v=localStorage.getItem(k)||'', size=k.length+v.length;
+      if(k==='n_d') nd=size;
+      else if(k==='n_r') sum.r+=size;
+      else if(k.startsWith('n_d_corrupt_')) sum.corrupt+=size;
+      else if(k.startsWith('sb-')) sum.auth+=size;
+      else sum.etc+=size;
+    }
+    const data=JSON.parse(localStorage.getItem('n_d')||'{}');
+    const walk=list=>(list||[]).forEach(it=>{
+      if(!it) return;
+      if(typeof it.content==='string'){
+        const all=JSON.stringify(it.content).length;
+        const img=(it.content.match(/data:image\/[^"'()\s\\&]+/g)||[]).reduce((a,m)=>a+m.length,0);
+        const text=it.content.replace(/<[^>]*>/g,'').length;
+        sum.img+=img; sum.text+=text; sum.fmt+=Math.max(0,all-img-text);
+        papers.push({name:it.name||'無題',size:all});
+      }
+      walk(it.children);
+    });
+    walk(data.r);
+    if(data.trash) sum.trash=JSON.stringify(data.trash).length;
+    sum.meta=Math.max(0,nd-sum.text-sum.fmt-sum.img-sum.trash);
+  }catch(err){ console.error(err); sum.meta+=nd; }
+  const used=getLocalStorageUsageChars();
+  const pct=n=>(n/STORAGE_LIMIT_CHARS*100).toFixed(1)+'%';
+  const size=n=>n>=10000?(n/10000).toFixed(1)+'万字':n.toLocaleString()+'字';
+  const el=(tag,css,txt)=>{ const x=document.createElement(tag); if(css) x.style.cssText=css; if(txt!=null) x.textContent=txt; return x; };
+  const back=el('div','position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px');
+  const box=el('div','background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;max-height:85vh;overflow:auto;font:13px/1.6 sans-serif;text-align:left');
+  box.setAttribute('role','dialog'); box.setAttribute('aria-label','保存容量の内訳');
+  box.appendChild(el('div','font-weight:bold;font-size:15px','保存容量の内訳（目安）'));
+  box.appendChild(el('div','margin-bottom:8px','使用 '+size(used)+' / 約'+size(STORAGE_LIMIT_CHARS)+'（'+pct(used)+'）'));
+  const row=(label,n)=>{
+    const line=el('div','display:flex;justify-content:space-between;gap:8px;margin-top:6px');
+    line.appendChild(el('span','overflow:hidden;text-overflow:ellipsis;white-space:nowrap',label));
+    line.appendChild(el('span','white-space:nowrap',size(n)+'（'+pct(n)+'）'));
+    const bar=el('div','height:4px;background:#e2e8f0;border-radius:2px');
+    bar.appendChild(el('div','height:4px;border-radius:2px;background:#2563eb;width:'+Math.min(100,used?n/used*100:0)+'%'));
+    box.appendChild(line); box.appendChild(bar);
+  };
+  [['本文の文字',sum.text],['書式（タグなど）',sum.fmt],['画像',sum.img],['ゴミ箱',sum.trash],['紙・フォルダの管理情報',sum.meta],
+   ['直前の画面の控え',sum.r],['壊れたデータの退避分',sum.corrupt],['ログイン情報',sum.auth],['設定・その他',sum.etc]]
+   .filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).forEach(x=>row(x[0],x[1]));
+  if(papers.length){
+    box.appendChild(el('div','font-weight:bold;margin-top:14px','大きい紙 上位5件（棒は全使用量に対する割合）'));
+    papers.sort((a,b)=>b.size-a.size).slice(0,5).forEach(x=>row(x.name,x.size));
+  }
+  const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
+  close.type='button'; box.appendChild(close); back.appendChild(box);
+  const onKey=ev=>{ if(ev.key==='Escape') done(); };
+  const done=()=>{ back.remove(); document.removeEventListener('keydown',onKey); };
+  close.onclick=done; back.onclick=ev=>{ if(ev.target===back) done(); };
+  document.addEventListener('keydown',onKey);
+  document.body.appendChild(back); close.focus();
+}
+(()=>{
+  const lab=document.getElementById('storageUsageLabel');
+  if(!lab) return;
+  lab.style.cursor='pointer'; lab.setAttribute('role','button'); lab.tabIndex=0;
+  lab.addEventListener('click',showStorageBreakdown);
+  lab.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); showStorageBreakdown(); } });
+})();
+
 function persistAppData(){
     writeAppDataToStorage();
     try{ if(typeof setGlobalData==='function') setGlobalData(d); }catch(_){}
