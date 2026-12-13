@@ -309,16 +309,14 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
             data: JSON.parse(JSON.stringify(target))
         };
 
-        let saved = localStorage.getItem('n_safety_snapshots');
-        let list = saved ? JSON.parse(saved) : [];
-        if (!Array.isArray(list)) list = [];
+        // IndexedDBへ保存。使えないときは今まで通りlocalStorageへ
+        syncSnapshots(snapshot).catch(err => {
+            console.warn('IndexedDB snapshot failed:', err);
+            try {
+                localStorage.setItem('n_safety_snapshots', JSON.stringify(mergeSnapshots([snapshot], readLegacySnapshots())));
+            } catch (e) { console.warn('Failed to save safety snapshot:', e); }
+        });
 
-        list.unshift(snapshot);
-        if (list.length > MAX_SAFETY_SNAPSHOTS) {
-            list = list.slice(0, MAX_SAFETY_SNAPSHOTS);
-        }
-
-        localStorage.setItem('n_safety_snapshots', JSON.stringify(list));
         return snapshot;
     } catch (e) {
         console.warn('Failed to save safety snapshot:', e);
@@ -326,18 +324,67 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
     }
 }
 
-export function getSafetySnapshots() {
+function readLegacySnapshots() {
     try {
-        let saved = localStorage.getItem('n_safety_snapshots');
-        let list = saved ? JSON.parse(saved) : [];
+        const list = JSON.parse(localStorage.getItem('n_safety_snapshots') || '[]');
         return Array.isArray(list) ? list : [];
-    } catch (e) {
-        return [];
-    }
+    } catch (e) { return []; }
 }
 
-export function restoreSafetySnapshot(snapshotId) {
-    let snapshots = getSafetySnapshots();
+function mergeSnapshots(...lists) {
+    const map = new Map();
+    lists.flat().forEach(x => { if (x && x.id && !map.has(x.id)) map.set(x.id, x); });
+    return [...map.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, MAX_SAFETY_SNAPSHOTS);
+}
+
+let snapshotDbPromise = null;
+function openSnapshotDb() {
+    if (!snapshotDbPromise) {
+        snapshotDbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open('novel-editor-snapshots', 1);
+            req.onupgradeneeded = () => req.result.createObjectStore('kv');
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        snapshotDbPromise.catch(() => { snapshotDbPromise = null; });
+    }
+    return snapshotDbPromise;
+}
+
+// 読み込み・古い控えのコピー・追加を1つのトランザクションで行う（順番の入れ違いを防ぐ）
+function syncSnapshots(added) {
+    return openSnapshotDb().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('kv', 'readwrite');
+        const store = tx.objectStore('kv');
+        const req = store.get('list');
+        let list = [];
+        req.onsuccess = () => {
+            list = mergeSnapshots(added ? [added] : [], req.result || [], readLegacySnapshots());
+            store.put(list, 'list');
+        };
+        tx.oncomplete = () => resolve(list);
+        tx.onabort = tx.onerror = () => reject(tx.error);
+    }));
+}
+
+export async function getSafetySnapshots() {
+    try { return await syncSnapshots(); }
+    catch (e) { console.warn(e); return readLegacySnapshots(); }
+}
+
+// localStorageに古い控えが残っていて、IndexedDBが使える場合だけ true
+export async function canRemoveLegacySnapshots() {
+    if (localStorage.getItem('n_safety_snapshots') === null) return false;
+    try { await syncSnapshots(); return true; } catch (e) { return false; }
+}
+
+export async function removeLegacySnapshots() {
+    await syncSnapshots(); // コピーに失敗したら例外になり、削除しない
+    localStorage.removeItem('n_safety_snapshots');
+}
+
+export async function restoreSafetySnapshot(snapshotId) {
+    let snapshots = await getSafetySnapshots();
     let target = snapshots.find(s => s.id === snapshotId);
     if (!target || !target.data) return false;
 
