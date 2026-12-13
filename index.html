@@ -890,6 +890,7 @@ const APP_REVISIONS = [
     { n: 46, date: '2026-12-13', text: '機能追加：画面最上部に「執筆モード／メモ専用モード」の切替スイッチを追加（選択はlocalStorage n_app_mode に保存）。メモ専用モードでは縦書き・マス目・改ページ線・文字数制限・セリフカウント・()変換・ホモグラフ検出・Word出力・ノート合成/分割を非表示にし、横書きのシンプル表示に固定して、マス入れ・空白ハイライト・文字数カウント等の重いリアルタイム処理をスキップ。最上層の「メモ（Memo）」フォルダ（名前が メモ / Memo のものも認識）の中身はメモ専用モードの時だけ、それ以外は執筆モードの時だけ表示。多重フォルダとクラウド同期はどちらのモードでもそのまま利用可能。既存データは変更・削除しない' },
     { n: 47, date: '2026-12-13', text: '機能追加：同期済み端末の一覧。ブラウザごとに固有のdevice_idを生成(localStorage n_device_id)し、ログイン・同期のたびにSupabaseのuser_devicesへ端末名(OS/ブラウザ)と最終同期日時をupsert。ツールバーの「端末一覧」から一覧(この端末バッジ付き)の確認と、見覚えのない端末の削除が可能' },
     { n: 48, date: '2026-12-13', text: '修正：端末一覧モーダルが同期モーダルの下に隠れる問題を修正(z-index)／更新ボタンに更新中表示と更新時刻を追加／端末登録(upsert)の失敗理由をモーダル内に表示' },
+    { n: 49, date: '2026-12-13', text: '修正：端末一覧の更新ボタンが未ログイン時・通信不可時に無反応に見える問題を修正（常に「確認中」表示と確認時刻を出す／ログイン画面へのボタン／10秒タイムアウト／例外時も更新中のまま固まらない）' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -10523,68 +10524,101 @@ function closeDeviceModal(){
     const m=document.getElementById('deviceModal');
     if(m) m.style.display='none';
 }
+function deviceTimeLabel(){
+    const t=new Date(), z=n=>String(n).padStart(2,'0');
+    return z(t.getHours())+':'+z(t.getMinutes())+':'+z(t.getSeconds());
+}
+function withTimeout(promise,ms,label){
+    return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error((label||'通信')+'がタイムアウトしました（'+Math.round(ms/1000)+'秒）')),ms))]);
+}
+let deviceListBusy=false;
 async function renderDeviceList(){
     const box=document.getElementById('deviceListBox');
     const note=document.getElementById('deviceListNote');
-    if(!box) return;
-    const msg=(t,c)=>{ box.innerHTML='<div style="text-align:center;padding:24px 10px;font-size:12px;color:'+(c||'#64748b')+'">'+escapeHtml(t)+'</div>'; };
-    if(note) note.textContent='';
-    const sb=getSupabase();
-    if(!sb){ msg('クラウド機能を利用できません（通信状況を確認してください）。','#b91c1c'); return; }
-    if(!currentUser){ msg('端末一覧を見るには、先にログインしてください。'); return; }
-    msg('読み込み中…');
     const refreshBtn=document.getElementById('deviceRefreshBtn');
+    if(!box) return;
+    if(deviceListBusy) return;
+    deviceListBusy=true;
+    const msg=(t,c,extraHtml)=>{ box.innerHTML='<div style="text-align:center;padding:24px 10px;font-size:12px;color:'+(c||'#64748b')+';white-space:pre-wrap">'+escapeHtml(t)+(extraHtml||'')+'</div>'; };
+    const setNote=t=>{ if(note) note.textContent=t; };
+    // どの経路でも「押した」と分かるよう、必ず一度「確認中」を見せる
     if(refreshBtn){ refreshBtn.disabled=true; refreshBtn.textContent='⏳ 更新中…'; }
-    const minWait=new Promise(r=>setTimeout(r,500));   // 一瞬で終わっても「更新した」と分かるように
-    const regOk=await registerDevice(true);           // 今の端末を最新にしてから一覧を取得
-    const { data, error }=await sb.from('user_devices')
-        .select('device_id,device_name,last_synced_at')
-        .eq('user_id',currentUser.id)
-        .order('last_synced_at',{ascending:false});
-    await minWait;
-    if(refreshBtn){ refreshBtn.disabled=false; refreshBtn.textContent='🔄 更新'; }
-    if(error){
-        msg('端末一覧を取得できません: '+error.message+'（テーブル名・RLS設定を確認してください）','#b91c1c');
-        return;
-    }
-    const regErr=regOk?'':('この端末の登録に失敗しました: '+(window.__deviceLastError||'原因不明')+'\n（user_devices のテーブル構成・RLSポリシー・権限(grant)を確認してください）');
-    if(!data||data.length===0){ msg(regErr||'登録された端末はまだありません。','#b91c1c'); return; }
-    const me=getDeviceId();
-    box.innerHTML='';
-    data.forEach(row=>{
-        const isMe=row.device_id===me;
-        const card=document.createElement('div');
-        card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid '+(isMe?'#86efac':'#e2e8f0')+';background:'+(isMe?'#f0fdf4':'#fff')+';border-radius:6px';
-        const info=document.createElement('div');
-        info.style.cssText='flex:1;min-width:0';
-        info.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
-            +'<span style="font-size:13px;font-weight:bold;color:#1e293b">'+escapeHtml(row.device_name||'不明な端末')+'</span>'
-            +(isMe?'<span style="font-size:10px;font-weight:bold;padding:1px 6px;border-radius:999px;background:#16a34a;color:#fff">この端末</span>':'')
-            +'</div>'
-            +'<div style="font-size:11px;color:#64748b;margin-top:2px">最終同期: '+escapeHtml(formatSyncDate(row.last_synced_at))+'</div>'
-            +'<div style="font-size:10px;color:#94a3b8;margin-top:1px">端末ID: …'+escapeHtml(String(row.device_id).slice(-6))+'</div>';
-        card.appendChild(info);
-        const btn=document.createElement('button');
-        btn.type='button';
-        btn.textContent='削除';
-        if(isMe){
-            btn.disabled=true;
-            btn.title='いま使っている端末は削除できません';
-            btn.style.cssText='background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:not-allowed;flex-shrink:0';
-        }else{
-            btn.style.cssText='background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;flex-shrink:0';
-            btn.onclick=()=>deleteDevice(row.device_id,row.device_name);
+    msg('確認中…');
+    setNote('');
+    const minWait=new Promise(r=>setTimeout(r,500));
+    try{
+        const sb=getSupabase();
+        if(!sb){
+            await minWait;
+            msg('クラウド機能を読み込めていません。\n通信状況を確認して、ページを再読み込みしてください。','#b91c1c');
+            setNote(deviceTimeLabel()+' に確認（クラウド未接続）');
+            return;
         }
-        card.appendChild(btn);
-        box.appendChild(card);
-    });
-    if(regErr){
-        const w=document.createElement('div');
-        w.style.cssText='font-size:11px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 8px;white-space:pre-wrap';
-        w.textContent=regErr;
-        box.insertBefore(w,box.firstChild);
+        if(!currentUser){
+            await minWait;
+            msg('この端末（ブラウザ）はログインしていません。\n端末一覧を見るには、ログインしてください。','#b45309',
+                '<div style="margin-top:12px"><button type="button" onclick="closeDeviceModal();openSyncModal()" style="background:#2563eb;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer">ログイン画面を開く</button></div>');
+            setNote(deviceTimeLabel()+' に確認（未ログイン）');
+            return;
+        }
+        const regOk=await withTimeout(registerDevice(true),10000,'端末の登録');   // 今の端末を最新にしてから一覧を取得
+        const { data, error }=await withTimeout(sb.from('user_devices')
+            .select('device_id,device_name,last_synced_at')
+            .eq('user_id',currentUser.id)
+            .order('last_synced_at',{ascending:false}),10000,'一覧の取得');
+        await minWait;
+        if(error){
+            msg('端末一覧を取得できません: '+error.message+'\n（テーブル名・RLS設定を確認してください）','#b91c1c');
+            setNote(deviceTimeLabel()+' に確認（取得エラー）');
+            return;
+        }
+        const regErr=regOk?'':('この端末の登録に失敗しました: '+(window.__deviceLastError||'原因不明')+'\n（user_devices のテーブル構成・RLSポリシー・権限(grant)を確認してください）');
+        if(!data||data.length===0){ msg(regErr||'登録された端末はまだありません。','#b91c1c'); setNote(deviceTimeLabel()+' に確認（0台）'); return; }
+        const me=getDeviceId();
+        box.innerHTML='';
+        if(regErr){
+            const w=document.createElement('div');
+            w.style.cssText='font-size:11px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 8px;white-space:pre-wrap';
+            w.textContent=regErr;
+            box.appendChild(w);
+        }
+        data.forEach(row=>{
+            const isMe=row.device_id===me;
+            const card=document.createElement('div');
+            card.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid '+(isMe?'#86efac':'#e2e8f0')+';background:'+(isMe?'#f0fdf4':'#fff')+';border-radius:6px';
+            const info=document.createElement('div');
+            info.style.cssText='flex:1;min-width:0';
+            info.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+                +'<span style="font-size:13px;font-weight:bold;color:#1e293b">'+escapeHtml(row.device_name||'不明な端末')+'</span>'
+                +(isMe?'<span style="font-size:10px;font-weight:bold;padding:1px 6px;border-radius:999px;background:#16a34a;color:#fff">この端末</span>':'')
+                +'</div>'
+                +'<div style="font-size:11px;color:#64748b;margin-top:2px">最終同期: '+escapeHtml(formatSyncDate(row.last_synced_at))+'</div>'
+                +'<div style="font-size:10px;color:#94a3b8;margin-top:1px">端末ID: …'+escapeHtml(String(row.device_id).slice(-6))+'</div>';
+            card.appendChild(info);
+            const btn=document.createElement('button');
+            btn.type='button';
+            btn.textContent='削除';
+            if(isMe){
+                btn.disabled=true;
+                btn.title='いま使っている端末は削除できません';
+                btn.style.cssText='background:#f1f5f9;color:#94a3b8;border:1px solid #e2e8f0;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:not-allowed;flex-shrink:0';
+            }else{
+                btn.style.cssText='background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;flex-shrink:0';
+                btn.onclick=()=>deleteDevice(row.device_id,row.device_name);
+            }
+            card.appendChild(btn);
+            box.appendChild(card);
+        });
+        setNote(data.length+' 台が登録されています（'+deviceTimeLabel()+' 更新）');
+    }catch(err){
+        console.error('renderDeviceList failed:',err);
+        await minWait;
+        msg('更新に失敗しました: '+((err&&err.message)||err),'#b91c1c');
+        setNote(deviceTimeLabel()+' に確認（失敗）');
+    }finally{
+        deviceListBusy=false;
+        if(refreshBtn){ refreshBtn.disabled=false; refreshBtn.textContent='🔄 更新'; }
     }
-    if(note){ const t=new Date(); note.textContent=data.length+' 台が登録されています（'+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')+':'+String(t.getSeconds()).padStart(2,'0')+' 更新）'; }
 }
 async function deleteDevice(deviceId,name){
     const sb=getSupabase();
