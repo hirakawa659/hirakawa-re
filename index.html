@@ -3326,9 +3326,15 @@ function checkStorageUsage(force){
     }
 }
 // 原稿データ(n_d)の保存。失敗しても例外にせず、画面で気づけるようにする。成功したら true
+// 原稿(n_d)を書き込む唯一の入口（IndexedDB移行時はここを変える）。失敗したら例外を投げる
+function saveManuscriptRaw(){
+  localStorage.setItem('n_d',JSON.stringify(d));
+}
+// ブラウザに保存データを自動削除しないよう依頼（断られても動作は変わらない）
+try{ navigator.storage?.persist?.().catch(()=>{}); }catch(_){}
 function writeAppDataToStorage(){
     try{
-        localStorage.setItem('n_d',JSON.stringify(d));
+        saveManuscriptRaw();
         const b=document.getElementById('storageBanner');
         if(b && b.dataset.level==='3') hideStorageBanner();   // 保存できるようになったら失敗表示は消す
         checkStorageUsage(false);
@@ -11502,7 +11508,7 @@ try{
             targetList.push(newItem);
 
             try{
-                localStorage.setItem('n_d', JSON.stringify(d));
+                saveManuscriptRaw();
             }catch(err){
                 targetList.pop();   // 保存できなければ追加を取り消す
                 newItem = null;
@@ -11820,7 +11826,7 @@ try{
         const at = loc.list.indexOf(orig) + 1;
         loc.list.splice(at, 0, ...newItems);   // 元ノートのすぐ後ろ（同じフォルダ）に入れる
         try{
-            localStorage.setItem('n_d', JSON.stringify(d));
+            saveManuscriptRaw();
         }catch(err){
             loc.list.splice(loc.list.indexOf(newItems[0]), newItems.length);   // 保存できなければ追加を全部取り消す
             alert('保存に失敗しました（容量不足の可能性）。ノートは作成していません。');
