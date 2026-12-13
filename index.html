@@ -311,11 +311,12 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <button id="tool_search_folder" class="tool-item" onclick="toggleFolderSearchBar()" style="background:transparent;border:none;color:#0369a1;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="現在開いているフォルダ内やノート内の語句を検索">開フォルダ内<br>検索</button>
 <button id="tool_selcount" class="tool-item" onclick="tgSelCount()" style="background:transparent;border:none;color:#1e40af;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="文字選択時の文字数ポップアップ（5秒間）のON/OFF">選択文字数<br>ON</button>
 <button id="tool_area" class="tool-item" onclick="openToolbarColorModal(event)" style="background:transparent;border:none;color:#334155;font-weight:bold;font-size:11px;padding:2px 4px;white-space:nowrap" title="領域の設定（各ツールの文字色設定）">領域</button>
-<button id="tool_devices" class="tool-item" onclick="openDeviceModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="同期済み端末の一覧（見覚えのない端末の削除）">📱<br>端末一覧</button>
+<span id="storageUsageLabel" title="ブラウザの保存容量の使用率（目安。約5MBが上限）" style="margin-left:auto;font-size:11px;font-weight:bold;line-height:1.15;color:#475569;text-align:center;white-space:nowrap;flex-shrink:0;padding:2px 4px">保存<br>--%</span>
 <button id="tool_sync" class="tool-item" onclick="openSyncModal()" style="background:transparent;border:none;color:#2563eb;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="クラウド同期とアカウント"><span id="toolSyncStatusIcon">☁️</span><br><span id="toolSyncStatusText">未ログイン</span></button>
-<button id="tool_revision" type="button" onclick="openRevisionModal()" title="修正履歴（コードが変わるたびに番号が増えます）" style="margin-left:auto;background:transparent;border:none;color:#be123c;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 6px;text-align:center;white-space:nowrap;flex-shrink:0;cursor:pointer">修正<br><span id="toolRevisionNum">#0</span></button>
+<button id="tool_devices" class="tool-item" onclick="openDeviceModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="同期済み端末の一覧（見覚えのない端末の削除）">📱<br>端末一覧</button>
 <span id="cssVarDiagLabel" style="font-size:9px;line-height:1.2;color:#0f766e;font-family:monospace;white-space:pre;padding:2px 4px;flex-shrink:0" title="--cs/--cols の変化（確定・入力のたびに更新）">cs:-- </span>
 <button id="tool_restore_log" type="button" class="tool-item" onclick="openScrollDebugLogModal()" style="background:transparent;border:none;color:#0f766e;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center;flex-shrink:0;white-space:nowrap" title="スクロール復元ログ（デバッグ用）">復元<br>ログ</button>
+<button id="tool_revision" type="button" onclick="openRevisionModal()" title="修正履歴（コードが変わるたびに番号が増えます）" style="background:transparent;border:none;color:#be123c;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 6px;text-align:center;white-space:nowrap;flex-shrink:0;cursor:pointer">修正<br><span id="toolRevisionNum">#0</span></button>
 <select id="l" onchange="updateColsDisplay();z()" style="display:none"></select>
 </div>
 <div id="repBar" style="display:none;position:fixed;top:calc(var(--mbh,26px) + 50px);left:0;right:0;background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
@@ -3310,6 +3311,11 @@ function checkStorageUsage(force){
     const used=getLocalStorageUsageChars();
     const ratio=used/STORAGE_LIMIT_CHARS;
     const pct=Math.min(999,Math.round(ratio*100));
+    const lab=document.getElementById('storageUsageLabel');
+    if(lab){
+        lab.innerHTML='保存<br>'+(ratio<0.1?(ratio*100).toFixed(1):pct)+'%';
+        lab.style.color=ratio>=STORAGE_DANGER_RATIO?'#b91c1c':(ratio>=STORAGE_WARN_RATIO?'#b45309':'#475569');
+    }
     if(ratio>=STORAGE_DANGER_RATIO){
         showStorageBanner('保存容量がほぼいっぱいです（約'+pct+'%）。このままだと保存できなくなります。「.txt保存」でバックアップを取り、不要な紙やゴミ箱の中身を整理してください。',2);
     }else if(ratio>=STORAGE_WARN_RATIO){
@@ -7250,15 +7256,11 @@ function applyToolOrder(orderList){
             header.appendChild(el);
         }
     });
-    // 修正ボタンは並べ替え対象外。常に最右端に置く
-    const revBtn=document.getElementById('tool_revision');
-    if(revBtn) header.appendChild(revBtn);
-    // ピクセル情報表示(cssVarDiagLabel)も並べ替え対象外。常に修正ボタンの一個左に固定
-    const diagLabel=document.getElementById('cssVarDiagLabel');
-    if(diagLabel && revBtn) header.insertBefore(diagLabel, revBtn);
-    // 復元ログボタンも並べ替え対象外。cs表示の右隣（修正ボタンの一個左）に固定
-    const logBtn=document.getElementById('tool_restore_log');
-    if(logBtn && revBtn) header.insertBefore(logBtn, revBtn);
+    // 右詰めグループ（並べ替え対象外）。左から：保存容量／同期／端末一覧／cs表示／復元ログ／修正
+    ['storageUsageLabel','tool_sync','tool_devices','cssVarDiagLabel','tool_restore_log','tool_revision'].forEach(id=>{
+        const el=document.getElementById(id);
+        if(el) header.appendChild(el);
+    });
     localStorage.setItem('n_tool_order_v8',JSON.stringify(orderList));
     applyCustomToolLabels();
 }
