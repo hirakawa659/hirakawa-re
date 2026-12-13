@@ -3304,11 +3304,73 @@ function memoAfterDataReplaced(){
         f=nf?nf.id:null;
     }
 }
+// ===== モードごとに「最後に開いていたファイルと位置」を覚える =====
+// 保存先：localStorage n_mode_last = {write:{id,caret}, memo:{id,caret}}
+// スクロール位置は既存の app_scroll_state_<ファイルID> を再利用する（ファイルごとに保存済み）
+function loadModeLast(){
+    try{ return JSON.parse(localStorage.getItem('n_mode_last')||'{}')||{}; }catch(_){ return {}; }
+}
+function saveModeLast(obj){
+    try{ localStorage.setItem('n_mode_last',JSON.stringify(obj)); }catch(_){}
+}
+let lastEditorCaret=null; // {id, off}：エディタ内で最後にカーソルがあった位置（ボタン操作でフォーカスが外れても残す）
+function getEditorCaretOffset(){
+    try{
+        const sel=window.getSelection();
+        if(!sel||!sel.rangeCount) return null;
+        const rg=sel.getRangeAt(0);
+        if(!e.contains(rg.startContainer)) return null;
+        const pre=document.createRange();
+        pre.selectNodeContents(e);
+        pre.setEnd(rg.startContainer,rg.startOffset);
+        return pre.toString().length;
+    }catch(_){ return null; }
+}
+document.addEventListener('selectionchange',()=>{
+    if(!f) return;
+    const off=getEditorCaretOffset();
+    if(off!==null) lastEditorCaret={id:f,off:off};
+});
+function setEditorCaretOffset(off){
+    try{
+        if(!(off>=0)) return;
+        const walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+        let remain=off, node=null, n;
+        while((n=walker.nextNode())){
+            const len=n.nodeValue.length;
+            node=n;
+            if(remain<=len){ break; }
+            remain-=len;
+        }
+        const rg=document.createRange();
+        if(node){ rg.setStart(node,Math.min(remain,node.nodeValue.length)); }
+        else{ rg.setStart(e,0); }
+        rg.collapse(true);
+        // タッチ端末ではフォーカスするとキーボードが勝手に出るので、位置だけ復元する
+        const fine=window.matchMedia&&window.matchMedia('(pointer:fine)').matches;
+        if(fine){ try{ e.focus({preventScroll:true}); }catch(_){ e.focus(); } }
+        const sel=window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(rg);
+    }catch(err){ console.error(err); }
+}
 function setAppMode(mode){
     mode=(mode==='memo')?'memo':'write';
     if(mode===appMode){ updateModeBarUI(); return; }
     try{ if(typeof flushPendingHeavyTask==='function') flushPendingHeavyTask(); }catch(_){}
     try{ s(); }catch(err){ console.error(err); }          // 切替前に、いまの紙を元のモードのまま保存
+    // 離れる側のモードの「いま開いているファイル・スクロール・カーソル位置」を記録
+    try{
+        if(f){
+            const mc=document.querySelector('.m');
+            if(mc&&mc.clientWidth>=50&&mc.clientHeight>=50&&typeof updateStableScrollPosition==='function') updateStableScrollPosition(mc.scrollTop);
+            let off=getEditorCaretOffset();
+            if(off===null&&lastEditorCaret&&lastEditorCaret.id===f) off=lastEditorCaret.off;
+            const ml=loadModeLast();
+            ml[appMode]={id:f,caret:(off===null?null:off)};
+            saveModeLast(ml);
+        }
+    }catch(err){ console.error(err); }
     appMode=mode;
     window.__memoMode=(mode==='memo');
     try{ localStorage.setItem('n_app_mode',mode); }catch(_){}
@@ -3319,14 +3381,39 @@ function setAppMode(mode){
     if(created) persistAppData();
     if(currentShelfFolderId&&!isItemInCurrentMode(currentShelfFolderId)) currentShelfFolderId=null;
     if(pId&&!isItemInCurrentMode(pId)) pId=null;
-    let target=null;
-    if(f&&isItemInCurrentMode(f)) target=f;
+    let target=null, restoreRec=null;
+    const rec=loadModeLast()[mode];
+    const recItem=(rec&&rec.id)?g(rec.id):null;
+    if(recItem&&recItem.type==='file'&&isItemInCurrentMode(rec.id)){ target=rec.id; restoreRec=rec; }   // このモードで最後に開いていたファイル
+    else if(f&&isItemInCurrentMode(f)) target=f;
     else{ let nf=findFirstFileIn(rootItemsView()); target=nf?nf.id:null; }
+    // o() は別ファイルを開くとスクロール位置を0に戻すので、戻す先の保存値を先に控えておく
+    let savedScrollState=null, savedScrollSimple=null;
+    if(restoreRec){
+        try{
+            savedScrollState=localStorage.getItem('app_scroll_state_'+target);
+            savedScrollSimple=localStorage.getItem('app_scroll_'+target);
+        }catch(_){}
+    }
     updateModeBarUI();
     o(target);                                             // エディタを新しいモードの表示で作り直す
     if(!target&&currentViewMode==='editor') showShelfView(null);
     else{ r(); }
-    if(!window.__memoMode){ setTimeout(()=>{ try{ z(); v(); }catch(err){ console.error(err); } },0); }
+    if(restoreRec&&(savedScrollState||savedScrollSimple)) isRestoringAppScroll=true;   // 復元が終わるまで、スクロール記録が0で上書きしないようにする
+    setTimeout(()=>{
+        try{ if(!window.__memoMode){ z(); v(); } }catch(err){ console.error(err); }
+        if(!restoreRec) return;
+        try{
+            if(savedScrollState||savedScrollSimple){
+                if(savedScrollState){ localStorage.setItem('app_scroll_state_'+target,savedScrollState); }
+                if(savedScrollSimple){ localStorage.setItem('app_scroll_'+target,savedScrollSimple); }
+                // ボタン操作直後は「ユーザー操作中」扱いで復元が止まるため解除する
+                try{ isUserTouchingOrWheeling=false; }catch(_){}
+                restoreAppScroll(true);
+            }
+        }catch(err){ console.error(err); isRestoringAppScroll=false; }
+        try{ if(restoreRec.caret!==null&&restoreRec.caret!==undefined) setEditorCaretOffset(restoreRec.caret); }catch(err){ console.error(err); }
+    },0);
 }
 
 let collapsedFolders=new Set();
