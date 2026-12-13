@@ -3382,8 +3382,10 @@ function importFullBackup(){
     try{
       const b=JSON.parse(await input.files[0].text());
       if(b.app!=='hirakawa-backup'||!b.d||!Array.isArray(b.d.r)) throw new Error('形式が違います');
-      if(!confirm((b.savedAt?new Date(b.savedAt).toLocaleString():'')+' のバックアップで、今の原稿をすべて置き換えます。先に今の状態を書き出しましたか？')) return;
+      if(!confirm((b.savedAt?new Date(b.savedAt).toLocaleString():'')+' のバックアップで、今の原稿をすべて置き換えます。ログイン中はクラウドの原稿もこの内容になることがあります。先に今の状態を書き出しましたか？')) return;
+      delete b.d.updatedAt;
       localStorage.setItem('n_d',JSON.stringify(b.d));
+      localStorage.setItem('n_last_saved_time',String(Date.now())); // クラウドより新しい変更として扱う
       saveManuscriptRaw=()=>{}; // 再読み込みまでの間に、古い内容で上書きしない
       if(b.c) localStorage.setItem('n_c',b.c); else localStorage.removeItem('n_c');
       if(b.w) localStorage.setItem('n_w',b.w);
