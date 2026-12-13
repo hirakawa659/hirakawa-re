@@ -12,6 +12,8 @@ import {
     getDeviceId,
     saveSafetySnapshot,
     getSafetySnapshots,
+    canRemoveLegacySnapshots,
+    removeLegacySnapshots,
     restoreSafetySnapshot,
     getManuscriptStats,
     SCHEMA_VERSION
@@ -405,12 +407,13 @@ export function closeConflictModal() {
 /**
  * 安全バックアップ（スナップショット）一覧モーダル
  */
-export function openSafetySnapshotsModal() {
+export async function openSafetySnapshotsModal() {
     const modal = document.getElementById('snapshotModal');
     const listEl = document.getElementById('snapshotListContainer');
     if (!modal || !listEl) return;
 
-    const snapshots = getSafetySnapshots();
+    const snapshots = await getSafetySnapshots();
+    const removable = await canRemoveLegacySnapshots();
     listEl.innerHTML = '';
 
     if (snapshots.length === 0) {
@@ -446,6 +449,19 @@ export function openSafetySnapshotsModal() {
         });
     }
 
+    if (removable) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'localStorageの古い控えを削除して容量を空ける';
+        btn.style.cssText = 'padding:8px;border:1px solid #b45309;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;cursor:pointer';
+        btn.onclick = async () => {
+            if (!confirm('上の一覧に控えが表示されていることを確認しましたか？\nlocalStorage側の古い控えを削除します（IndexedDB側は残ります）。')) return;
+            try { await removeLegacySnapshots(); btn.remove(); alert('削除しました。'); }
+            catch (e) { alert('コピーを確認できないため、削除しませんでした。'); }
+        };
+        listEl.appendChild(btn);
+    }
+
     modal.style.display = 'flex';
 }
 
@@ -454,9 +470,9 @@ export function closeSafetySnapshotsModal() {
     if (modal) modal.style.display = 'none';
 }
 
-export function execRestoreSnapshot(snapshotId) {
+export async function execRestoreSnapshot(snapshotId) {
     if (!confirm('この安全バックアップ時点の原稿状態を復元しますか？\n（現在の状態も新しいバックアップとして退避されます）')) return;
-    const ok = restoreSafetySnapshot(snapshotId);
+    const ok = await restoreSafetySnapshot(snapshotId);
     if (ok) {
         closeSafetySnapshotsModal();
         alert('指定したバックアップから原稿を復元しました。');
