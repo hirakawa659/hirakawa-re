@@ -3365,6 +3365,33 @@ function showSnapshotDbUsage(out,size){
     };
   }catch(_){ fail(); }
 }
+// ===== 丸ごとバックアップ（フォルダ・並び順・書式・ゴミ箱を含む。設定と控えは含まない） =====
+function exportFullBackup(){
+  try{ v(); s(); }catch(err){ console.error(err); } // 入力中の内容を反映してから書き出す
+  const json=JSON.stringify({app:'hirakawa-backup',savedAt:new Date().toISOString(),d,c:f,w:localStorage.getItem('n_w')});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+  a.download='backup_'+new Date().toISOString().slice(0,19).replace(/[-:]/g,'')+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+function importFullBackup(){
+  const input=document.createElement('input');
+  input.type='file'; input.accept='.json,application/json';
+  input.onchange=async()=>{
+    try{
+      const b=JSON.parse(await input.files[0].text());
+      if(b.app!=='hirakawa-backup'||!b.d||!Array.isArray(b.d.r)) throw new Error('形式が違います');
+      if(!confirm((b.savedAt?new Date(b.savedAt).toLocaleString():'')+' のバックアップで、今の原稿をすべて置き換えます。先に今の状態を書き出しましたか？')) return;
+      localStorage.setItem('n_d',JSON.stringify(b.d));
+      saveManuscriptRaw=()=>{}; // 再読み込みまでの間に、古い内容で上書きしない
+      if(b.c) localStorage.setItem('n_c',b.c); else localStorage.removeItem('n_c');
+      if(b.w) localStorage.setItem('n_w',b.w);
+      location.reload();
+    }catch(err){ alert('復元できませんでした：'+err.message); }
+  };
+  input.click();
+}
 function showStorageBreakdown(){
   const sum={text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[], others=[];
   let nd=0;
@@ -3426,6 +3453,9 @@ function showStorageBreakdown(){
   box.appendChild(el('div','font-weight:bold;font-size:14px;margin:8px 0 2px;padding:4px 8px;border-radius:6px;background:#dcfce7;margin-top:18px','② IndexedDB（①の%には含まれない）'));
   box.appendChild(idb);
   showSnapshotDbUsage(idb,size);
+  const bstyle='white-space:pre-line;margin-top:10px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#eff6ff;color:#1e40af';
+  const exp=el('button',bstyle,'全原稿を丸ごとバックアップ（.json）\n（フォルダ構成、並び順、書式、ゴミ箱も再現）'); exp.type='button'; exp.onclick=exportFullBackup; box.appendChild(exp);
+  const imp=el('button',bstyle,'バックアップから復元'); imp.type='button'; imp.onclick=importFullBackup; box.appendChild(imp);
   const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
   close.type='button'; box.appendChild(close); back.appendChild(box);
   const onKey=ev=>{ if(ev.key==='Escape') done(); };
