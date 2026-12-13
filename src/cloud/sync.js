@@ -126,6 +126,7 @@ export function scheduleCloudSync() {
  * @param {boolean} isForce 強制上書きフラグ（競合解決時や手動保存時）
  */
 export async function pushToCloud(isForce = false) {
+    if (window.__staleTab) return; // 古い画面の原稿はクラウドへ送らない
     const sb = getSupabase();
     if (!sb || !currentUser) return { success: false, reason: 'not_logged_in' };
     try {
