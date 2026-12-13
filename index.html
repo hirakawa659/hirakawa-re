@@ -3342,7 +3342,7 @@ function writeAppDataToStorage(){
 setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
 // ===== 保存容量の内訳表示（読み取り専用。データは一切書き換えない） =====
 function showStorageBreakdown(){
-  const sum={text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[];
+  const sum={text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[], others=[];
   let nd=0;
   try{
     for(let i=0;i<localStorage.length;i++){
@@ -3351,7 +3351,7 @@ function showStorageBreakdown(){
       else if(k==='n_r') sum.r+=size;
       else if(k.startsWith('n_d_corrupt_')) sum.corrupt+=size;
       else if(k.startsWith('sb-')) sum.auth+=size;
-      else sum.etc+=size;
+      else { sum.etc+=size; others.push({name:k,size}); }
     }
     const data=JSON.parse(localStorage.getItem('n_d')||'{}');
     const walk=list=>(list||[]).forEach(it=>{
@@ -3392,6 +3392,10 @@ function showStorageBreakdown(){
   if(papers.length){
     box.appendChild(el('div','font-weight:bold;margin-top:14px','大きい紙 上位5件（棒は全使用量に対する割合）'));
     papers.sort((a,b)=>b.size-a.size).slice(0,5).forEach(x=>row(x.name,x.size));
+  }
+  if(others.length){
+    box.appendChild(el('div','font-weight:bold;margin-top:14px','「設定・その他」の大きい項目 上位5件'));
+    others.sort((a,b)=>b.size-a.size).slice(0,5).forEach(x=>row(x.name,x.size));
   }
   const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
   close.type='button'; box.appendChild(close); back.appendChild(box);
