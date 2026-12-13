@@ -891,6 +891,7 @@ const APP_REVISIONS = [
     { n: 47, date: '2026-12-13', text: '機能追加：同期済み端末の一覧。ブラウザごとに固有のdevice_idを生成(localStorage n_device_id)し、ログイン・同期のたびにSupabaseのuser_devicesへ端末名(OS/ブラウザ)と最終同期日時をupsert。ツールバーの「端末一覧」から一覧(この端末バッジ付き)の確認と、見覚えのない端末の削除が可能' },
     { n: 48, date: '2026-12-13', text: '修正：端末一覧モーダルが同期モーダルの下に隠れる問題を修正(z-index)／更新ボタンに更新中表示と更新時刻を追加／端末登録(upsert)の失敗理由をモーダル内に表示' },
     { n: 49, date: '2026-12-13', text: '修正：端末一覧の更新ボタンが未ログイン時・通信不可時に無反応に見える問題を修正（常に「確認中」表示と確認時刻を出す／ログイン画面へのボタン／10秒タイムアウト／例外時も更新中のまま固まらない）' },
+    { n: 50, date: '2026-12-13', text: '修正：端末一覧で、ログイン中なのに「ログインしていません」と出る問題に対応（currentUserが空でもSupabaseのセッションを直接確認して拾い直す／確認結果を表示）' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -10496,10 +10497,29 @@ function detectDeviceName(){
     else if(/Safari\//.test(ua)) br='Safari';
     return os+' / '+br;
 }
+// currentUser が空でも、Supabase側にログイン中のセッションがあれば拾い直す
+async function resolveCurrentUser(){
+    if(currentUser) return currentUser;
+    const sb=getSupabase();
+    if(!sb||!sb.auth) return null;
+    window.__deviceAuthDiag='';
+    try{
+        const r=await withTimeout(sb.auth.getSession(),8000,'ログイン状態の確認');
+        const sess=r&&r.data&&r.data.session;
+        if(sess&&sess.user){
+            currentUser=sess.user;
+            try{ updateSyncUiState(); }catch(_){}
+            return currentUser;
+        }
+        window.__deviceAuthDiag=(r&&r.error&&r.error.message)?r.error.message:'保存されたログインセッションが見つかりません';
+    }catch(err){ window.__deviceAuthDiag=(err&&err.message)||String(err); }
+    return null;
+}
 async function registerDevice(force){
     try{
         const sb=getSupabase();
-        if(!sb||!currentUser) return false;
+        if(!sb) return false;
+        if(!currentUser && !(await resolveCurrentUser())) return false;
         const now=Date.now();
         if(!force&&now-lastDeviceUpsertAt<20000) return true;   // 自動同期が続いても20秒に1回まで
         lastDeviceUpsertAt=now;
@@ -10554,9 +10574,10 @@ async function renderDeviceList(){
             setNote(deviceTimeLabel()+' に確認（クラウド未接続）');
             return;
         }
+        if(!currentUser) await resolveCurrentUser();
         if(!currentUser){
             await minWait;
-            msg('この端末（ブラウザ）はログインしていません。\n端末一覧を見るには、ログインしてください。','#b45309',
+            msg('この端末（ブラウザ）のログイン情報を確認できませんでした。\n端末一覧を見るには、ログインしてください。'+(window.__deviceAuthDiag?'\n（確認結果: '+window.__deviceAuthDiag+'）':''),'#b45309',
                 '<div style="margin-top:12px"><button type="button" onclick="closeDeviceModal();openSyncModal()" style="background:#2563eb;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer">ログイン画面を開く</button></div>');
             setNote(deviceTimeLabel()+' に確認（未ログイン）');
             return;
@@ -10622,7 +10643,9 @@ async function renderDeviceList(){
 }
 async function deleteDevice(deviceId,name){
     const sb=getSupabase();
-    if(!sb||!currentUser) return;
+    if(!sb) return;
+    if(!currentUser) await resolveCurrentUser();
+    if(!currentUser){ alert('ログイン情報を確認できないため削除できません。'); return; }
     if(deviceId===getDeviceId()){ alert('いま使っている端末は削除できません。'); return; }
     if(!confirm('「'+(name||'この端末')+'」を一覧から削除しますか？\n\n※一覧から消えるだけで、その端末のログイン自体は取り消されません。\n見覚えのない端末がある場合は、パスワードの変更もご検討ください。')) return;
     const { error }=await sb.from('user_devices').delete().eq('user_id',currentUser.id).eq('device_id',deviceId);
