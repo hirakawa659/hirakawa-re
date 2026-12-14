@@ -2,7 +2,7 @@
  * 原稿用紙グリッド計算・動的文字数設定・文字数カウンター
  */
 import { d, f, g, s, getCurrentFileId } from '../data/storage.js';
-import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs, extractAndCountDialogue } from '../utils/text.js';
+import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs, extractAndCountDialogue, countChars } from '../utils/text.js';
 
 export function getGlobalCols() {
     try {
@@ -166,8 +166,8 @@ export function v() {
 
     let text = e.innerText || '';
     let cleanText = text.replace(/[\r\n]/g, '');
-    let pureCount = cleanText.replace(/[\s\u3000]/g, '').length;
-    let totalCount = cleanText.length;
+    let pureCount = countChars(cleanText.replace(/[\s\u3000]/g, ''));
+    let totalCount = countChars(cleanText);
     let pages = (pureCount / 400).toFixed(1);
 
     let dialogueData = extractAndCountDialogue(text);
@@ -186,7 +186,7 @@ export function sc() {
     if (badge) {
         const e = document.getElementById('e');
         if (e) {
-            let pure = (e.innerText || '').replace(/[\r\n\s\u3000]/g, '').length;
+            let pure = countChars((e.innerText || '').replace(/[\r\n\s\u3000]/g, ''));
             badge.textContent = `${pure.toLocaleString()}字`;
         }
     }
