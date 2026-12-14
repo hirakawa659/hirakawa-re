@@ -48,6 +48,7 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
 .er{background-color:#fce7f3!important;border-bottom:2px dotted #db2777!important}
 .tool-item{cursor:grab;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none;flex-shrink:0;touch-action:pan-x}
 .tool-item:active{cursor:grabbing}
+.modal-header,.linenum-tool-item{-webkit-user-select:none;-webkit-touch-callout:none;user-select:none;}
 .tool-item.tool-item-dragging,
 .linenum-tool-item.linenum-tool-item-dragging{
   opacity:0.38!important;
@@ -3491,7 +3492,7 @@ function showStorageBreakdown(){
   const size=n=>n>=10000?(n/10000).toFixed(1)+'万字':n.toLocaleString()+'字';
   const el=(tag,css,txt)=>{ const x=document.createElement(tag); if(css) x.style.cssText=css; if(txt!=null) x.textContent=txt; return x; };
   const back=el('div','position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px');
-  const box=el('div','background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;max-height:85vh;overflow:auto;font:13px/1.6 sans-serif;text-align:left');
+  const box=el('div','background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;max-height:85vh;overflow:auto;font:13px/1.6 sans-serif;text-align:left;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none;');
   box.setAttribute('role','dialog'); box.setAttribute('aria-label','保存容量の内訳');
   box.appendChild(el('div','font-weight:bold;font-size:15px','保存容量の内訳（目安）'));
   box.appendChild(el('div','font-weight:bold;font-size:14px;margin:8px 0 2px;padding:4px 8px;border-radius:6px;background:#dbeafe','localStorage（上限あり）'));
@@ -3533,7 +3534,7 @@ function showIdbUsage(){
   const size=n=>n>=10000?(n/10000).toFixed(1)+'万字':n.toLocaleString()+'字';
   const back=document.createElement('div');
   back.style.cssText='position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px';
-  back.innerHTML='<div role="dialog" aria-label="IndexedDB" style="background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;font:13px/1.6 sans-serif;text-align:left"><b>IndexedDB（localStorageの%には含まれません）</b><div style="white-space:pre-line;margin:8px 0">確認中…</div><button type="button" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b">閉じる</button></div>';
+  back.innerHTML='<div role="dialog" aria-label="IndexedDB" style="background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;font:13px/1.6 sans-serif;text-align:left;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none;"><b>IndexedDB（localStorageの%には含まれません）</b><div style="white-space:pre-line;margin:8px 0">確認中…</div><button type="button" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b">閉じる</button></div>';
   back.onclick=ev=>{ if(ev.target===back||ev.target.tagName==='BUTTON') back.remove(); };
   document.body.appendChild(back);
   const out=back.querySelector('[role=dialog] > div');
