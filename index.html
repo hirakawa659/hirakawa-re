@@ -152,9 +152,9 @@ body.sp-color-off #e .sp-nonzen{background:transparent!important;border-bottom:n
 #t{overflow-y:auto;flex:1;font-size:12px;padding:0;border-top:1px solid var(--sidebar-border);background:var(--sidebar-tree-bg)}
 .tree-node{margin-bottom:0;user-select:none;width:100%}
 .tree-row{display:flex;align-items:center;padding-top:7px;padding-bottom:7px;padding-right:8px;padding-left:calc(8px + var(--tree-level, 0) * 14px);border-radius:0;background:var(--sidebar-tree-bg);border:none;transition:background 0.1s ease;gap:4px;position:relative;cursor:pointer;touch-action:manipulation;user-select:none;width:100%;box-sizing:border-box;min-height:32px;color:var(--sidebar-text)}
-.tree-row:hover{background:var(--sidebar-active-bg);opacity:0.85;color:var(--sidebar-text)}
+@media (hover:hover){.tree-row:hover{background:var(--sidebar-active-bg);opacity:0.85;color:var(--sidebar-text)}}
 .tree-row.active{background:var(--sidebar-active-bg);color:var(--sidebar-text);font-weight:bold}
-.tree-row.active:hover{background:var(--sidebar-active-bg);opacity:0.95}
+@media (hover:hover){.tree-row.active:hover{background:var(--sidebar-active-bg);opacity:0.95}}
 .tree-row:active{background:var(--sidebar-active-bg)}
 .tree-row.tree-row-dragging{opacity:0.4!important;background:#eff6ff!important;outline:2px dashed #2563eb!important;outline-offset:-2px}
 .tree-row.tree-drop-top{box-shadow:inset 0 3px 0 0 #2563eb!important;background:#f0f7ff!important}
@@ -7661,6 +7661,11 @@ function initToolDragAndDrop(){
         if(e.button !== 0 && e.pointerType === 'mouse') return;
         let item = e.target.closest('.tool-item');
         if(!item) return;
+        // ドラッグ中に別の指が触れても、ドラッグ中の操作を乗っ取らせない（その指のタップも無効にする）
+        if(dragItem && isDragMode && e.pointerId !== activePointerId){
+            suppressClickUntil = Date.now() + 600;
+            return;
+        }
 
         clearPressTimer();
         activePointerId = e.pointerId;
@@ -7943,6 +7948,11 @@ function initLinenumToolDragAndDrop(){
         if(e.target.closest('#detectMenuDropdown')) return;
         let item = e.target.closest('.linenum-tool-item');
         if(!item) return;
+        // ドラッグ中に別の指が触れても、ドラッグ中の操作を乗っ取らせない（その指のタップも無効にする）
+        if(dragItem && isDragMode && e.pointerId !== activePointerId){
+            suppressClickUntil = Date.now() + 600;
+            return;
+        }
 
         clearPressTimer();
         activePointerId = e.pointerId;
