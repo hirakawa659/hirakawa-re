@@ -417,12 +417,12 @@ export function closeConflictModal() {
 /**
  * 安全バックアップ（スナップショット）一覧モーダル
  */
-export function openSafetySnapshotsModal() {
+export async function openSafetySnapshotsModal() {
     const modal = document.getElementById('snapshotModal');
     const listEl = document.getElementById('snapshotListContainer');
     if (!modal || !listEl) return;
 
-    const snapshots = getSafetySnapshots();
+    const snapshots = await getSafetySnapshots();
     listEl.innerHTML = '';
 
     if (snapshots.length === 0) {
@@ -466,9 +466,9 @@ export function closeSafetySnapshotsModal() {
     if (modal) modal.style.display = 'none';
 }
 
-export function execRestoreSnapshot(snapshotId) {
+export async function execRestoreSnapshot(snapshotId) {
     if (!confirm('この安全バックアップ時点の原稿状態を復元しますか？\n（現在の状態も新しいバックアップとして退避されます）')) return;
-    const ok = restoreSafetySnapshot(snapshotId);
+    const ok = await restoreSafetySnapshot(snapshotId);
     if (ok) {
         closeSafetySnapshotsModal();
         alert('指定したバックアップから原稿を復元しました。');
