@@ -774,6 +774,7 @@ function buildDocx(opt){
 }
 
 </script>
+<script src="/src/data/idb.js"></script>
 <script>
 const e=document.getElementById('e'),l=document.getElementById('l'),t=document.getElementById('t'),k=document.getElementById('k'),w=document.getElementById('w'),n=document.getElementById('n');
 let d={r:[]},f=null,pId=null;
@@ -893,6 +894,7 @@ const APP_REVISIONS = [
     { n: 48, date: '2026-12-13', text: '修正：端末一覧モーダルが同期モーダルの下に隠れる問題を修正(z-index)／更新ボタンに更新中表示と更新時刻を追加／端末登録(upsert)の失敗理由をモーダル内に表示' },
     { n: 49, date: '2026-12-13', text: '修正：端末一覧の更新ボタンが未ログイン時・通信不可時に無反応に見える問題を修正（常に「確認中」表示と確認時刻を出す／ログイン画面へのボタン／10秒タイムアウト／例外時も更新中のまま固まらない）' },
     { n: 50, date: '2026-12-13', text: '修正：端末一覧で、ログイン中なのに「ログインしていません」と出る問題に対応（currentUserが空でもSupabaseのセッションを直接確認して拾い直す／確認結果を表示）' },
+    { n: 51, date: '2026-12-14', text: '改善：原稿データの保存先を localStorage から IndexedDB に変更（src/data/idb.js）。初回起動時に自動で移行し、移行前のデータは控えとして残す' }
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -1667,9 +1669,10 @@ function updateCurrentStoryDisplay(){
         titleEl.title=item?`現在の紙: ${item.name}`:'';
     }
 }
-window.onload=()=>{
+window.onload=async()=>{
+    await ManuscriptStore.ready;
     try{document.execCommand('defaultParagraphSeparator', false, 'div');}catch(err){}
-    let s=localStorage.getItem('n_d'),sw=localStorage.getItem('n_w'),sc=localStorage.getItem('n_c');
+    let s=ManuscriptStore.peek(),sw=localStorage.getItem('n_w'),sc=localStorage.getItem('n_c');
     if(s){
         try{
             d=JSON.parse(s);
@@ -1707,6 +1710,7 @@ window.onload=()=>{
         if(typeof setCurrentFileId === 'function') setCurrentFileId(f);
         if(typeof setGlobalData === 'function') setGlobalData(d);
     }
+    ManuscriptStore.enableWrites();
     initAppModeOnLoad();
     function cleanAllStoriesInStorage(){
         if(!d||!d.r)return;
@@ -1818,6 +1822,7 @@ window.onload=()=>{
     try {
         initSupabaseAuth();
     } catch(err){}
+    ManuscriptStore.markAppReady();
 };
 function cleanExcessiveLeadingLines(root = e){
     let divs = root.querySelectorAll('#e>div');
@@ -3328,34 +3333,36 @@ function checkStorageUsage(force){
 // 原稿データ(n_d)の保存。失敗しても例外にせず、画面で気づけるようにする。成功したら true
 // 原稿(n_d)を書き込む唯一の入口（IndexedDB移行時はここを変える）。失敗したら例外を投げる
 // 他の画面で原稿が保存されたら、この画面は古いので保存を止めて再読み込みを促す
-window.addEventListener('storage',ev=>{
-  if(ev.key!=='n_d'||window.__staleTab||ev.newValue===JSON.stringify(d)) return;
-  window.__staleTab=true;
+ManuscriptStore.onProblem(type=>{
+  if(type==='restored-old'){ setTimeout(()=>alert('IndexedDB のデータが見つからないため、移行前の控えを読み込みました。内容が古い可能性があります。'),300); return; }
+  if(type==='stale') window.__staleTab=true;
   if(document.activeElement) document.activeElement.blur();
   const back=document.createElement('div');
   back.style.cssText='position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
   back.innerHTML='<div role="alertdialog" style="background:#fff;color:#1e293b;border-radius:12px;padding:20px;max-width:340px;font:14px/1.7 sans-serif">別の画面で原稿が更新されました。<br>この画面は古いため、保存を止めています。<br><button type="button" style="margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:bold">再読み込みする</button></div>';
+  if(type==='blocked') back.querySelector('div').firstChild.textContent='原稿の保存領域(IndexedDB)を開けません。';
+  if(type==='blocked') back.querySelector('div').childNodes[2].textContent='データを守るため停止しています。';
   back.querySelector('button').onclick=()=>location.reload();
   document.body.appendChild(back);
 });
 function saveManuscriptRaw(){
-  if(window.__staleTab) return; // 古い画面からは書き込まない
-  localStorage.setItem('n_d',JSON.stringify(d));
+  if(window.__staleTab) return Promise.resolve(); // 古い画面からは書き込まない
+  return ManuscriptStore.write(JSON.stringify(d));
 }
 // ブラウザに保存データを自動削除しないよう依頼（断られても動作は変わらない）
 try{ navigator.storage?.persist?.().catch(()=>{}); }catch(_){}
 function writeAppDataToStorage(){
-    try{
-        saveManuscriptRaw();
-        const b=document.getElementById('storageBanner');
-        if(b && b.dataset.level==='3') hideStorageBanner();   // 保存できるようになったら失敗表示は消す
-        checkStorageUsage(false);
-        return true;
-    }catch(err){
+    const fail=err=>{
         console.error(err);
         showStorageBanner('保存できていません（ブラウザの保存容量がいっぱいの可能性があります）。今の内容が消えるおそれがあります。すぐに「.txt保存」でバックアップを取ってください。',3);
-        return false;
-    }
+    };
+    try{
+        saveManuscriptRaw().then(()=>{
+            const b=document.getElementById('storageBanner');
+            if(b && b.dataset.level==='3') hideStorageBanner();   // 保存できるようになったら失敗表示は消す
+            checkStorageUsage(false);
+        },fail);
+    }catch(err){ fail(err); }
 }
 setTimeout(()=>{ try{ checkStorageUsage(true); }catch(_){} },3000);
 // ===== 保存容量の内訳表示（読み取り専用。データは一切書き換えない） =====
@@ -3396,9 +3403,10 @@ function importFullBackup(){
       if(b.app!=='hirakawa-backup'||!b.d||!Array.isArray(b.d.r)) throw new Error('形式が違います');
       if(!confirm((b.savedAt?new Date(b.savedAt).toLocaleString():'')+' のバックアップで、今の原稿をすべて置き換えます。ログイン中はクラウドの原稿もこの内容になることがあります。先に今の状態を書き出しましたか？')) return;
       delete b.d.updatedAt;
-      localStorage.setItem('n_d',JSON.stringify(b.d));
+      const saving=ManuscriptStore.write(JSON.stringify(b.d));
+      ManuscriptStore.freeze(); // 再読み込みまでの間に、古い内容で上書きしない
+      await saving;
       localStorage.setItem('n_last_saved_time',String(Date.now())); // クラウドより新しい変更として扱う
-      saveManuscriptRaw=()=>{}; // 再読み込みまでの間に、古い内容で上書きしない
       if(b.c) localStorage.setItem('n_c',b.c); else localStorage.removeItem('n_c');
       if(b.w) localStorage.setItem('n_w',b.w);
       location.reload();
@@ -3412,13 +3420,13 @@ function showStorageBreakdown(){
   try{
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i), v=localStorage.getItem(k)||'', size=k.length+v.length;
-      if(k==='n_d') nd=size;
+      if(k==='n_d'){ if(ManuscriptStore.mode==='idb') others.push({name:'移行前の原稿の控え',size}), sum.etc+=size; else nd=size; }
       else if(k==='n_r') sum.r+=size;
       else if(k.startsWith('n_d_corrupt_')) sum.corrupt+=size;
       else if(k.startsWith('sb-')) sum.auth+=size;
       else { sum.etc+=size; others.push({name:k,size}); }
     }
-    const data=JSON.parse(localStorage.getItem('n_d')||'{}');
+    const data=ManuscriptStore.mode==='idb'?{}:JSON.parse(ManuscriptStore.peek()||'{}');
     const walk=list=>(list||[]).forEach(it=>{
       if(!it) return;
       if(typeof it.content==='string'){
@@ -3466,6 +3474,15 @@ function showStorageBreakdown(){
   const bstyle='white-space:pre-line;margin-top:10px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#eff6ff;color:#1e40af';
   const exp=el('button',bstyle,'全原稿を丸ごとバックアップ（.json）\n（フォルダ構成、並び順、書式、ゴミ箱も再現）'); exp.type='button'; exp.onclick=exportFullBackup; box.appendChild(exp);
   const imp=el('button',bstyle,'バックアップから復元'); imp.type='button'; imp.onclick=importFullBackup; box.appendChild(imp);
+  if(ManuscriptStore.mode==='idb' && localStorage.getItem('n_d')!==null){
+    const del=el('button',bstyle,'移行前の原稿の控えを削除して容量を空ける'); del.type='button';
+    del.onclick=async()=>{
+      if(!confirm('原稿が正しく表示されていることと、バックアップ(.json)を書き出したことを確認しましたか？')) return;
+      try{ await ManuscriptStore.removeLegacyCopy(); del.remove(); checkStorageUsage(true); }
+      catch(err){ alert('削除しませんでした：'+err.message); }
+    };
+    box.appendChild(del);
+  }
   const close=el('button','margin-top:14px;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b','閉じる');
   close.type='button'; box.appendChild(close); back.appendChild(box);
   const onKey=ev=>{ if(ev.key==='Escape') done(); };
@@ -10966,6 +10983,7 @@ async function deleteDevice(deviceId,name){
 }
 
 async function pushToCloud(){
+    await ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
     const sb = getSupabase();
     if(!sb || !currentUser) return;
     try {
@@ -10999,6 +11017,7 @@ async function pushToCloud(){
 }
 
 async function pullFromCloud(isManual = false){
+    await ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
     const sb = getSupabase();
     if(!sb || !currentUser) return;
     try {
@@ -11557,9 +11576,9 @@ try{
             targetList.push(newItem);
 
             try{
-                saveManuscriptRaw();
+                await saveManuscriptRaw();
             }catch(err){
-                targetList.pop();   // 保存できなければ追加を取り消す
+                targetList.splice(targetList.indexOf(newItem),1);   // 保存できなければ追加を取り消す
                 newItem = null;
                 msg('保存に失敗しました（容量不足の可能性）');
                 return;
@@ -11847,7 +11866,7 @@ try{
     };
 
     // ---- 分割を実行する ----
-    window.noteSplitRun = function(){
+    window.noteSplitRun = async function(){
         closeMenu();
         if(!f){ alert('ノートが開かれていません。'); return; }
         const orig = g(f);
@@ -11875,7 +11894,7 @@ try{
         const at = loc.list.indexOf(orig) + 1;
         loc.list.splice(at, 0, ...newItems);   // 元ノートのすぐ後ろ（同じフォルダ）に入れる
         try{
-            saveManuscriptRaw();
+            await saveManuscriptRaw();
         }catch(err){
             loc.list.splice(loc.list.indexOf(newItems[0]), newItems.length);   // 保存できなければ追加を全部取り消す
             alert('保存に失敗しました（容量不足の可能性）。ノートは作成していません。');
