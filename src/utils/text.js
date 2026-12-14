@@ -53,7 +53,7 @@ export function getStoryPlainText(html) {
 
 export function countStoryCharactersPure(html) {
     let plain = getStoryPlainText(html);
-    return plain.replace(/[\r\n\s\u3000]/g, '').length;
+    return countChars(plain.replace(/[\r\n\s\u3000]/g, ''));
 }
 
 export function extractAndCountDialogue(text) {
@@ -70,14 +70,25 @@ export function extractAndCountDialogue(text) {
         let inner = match[1];
         let innerPure = inner.replace(/[\s\u3000\r\n]/g, '');
         // 括弧2文字 + 中身文字数（空白除外）
-        let charLen = 2 + innerPure.length;
+        let charLen = 2 + countChars(innerPure);
         count += charLen;
         dialogues.push({
             full: full,
             inner: inner,
-            innerPureLength: innerPure.length,
+            innerPureLength: countChars(innerPure),
             totalLength: charLen
         });
     }
     return { dialoguePureCount: count, dialogueTexts: dialogues };
+}
+
+// 見た目の1文字を1文字として数える（𠮷・絵文字・結合した濁点など）
+const COMBINED_CHAR_RE=/[\uD800-\uDFFF\u0300-\u036F\u200D\u20E3\u3099\u309A\uFE00-\uFE0F]/;
+const graphemeSegmenter=(typeof Intl!=='undefined' && Intl.Segmenter) ? new Intl.Segmenter('ja',{granularity:'grapheme'}) : null;
+export function splitChars(str){
+    return graphemeSegmenter ? Array.from(graphemeSegmenter.segment(str), x=>x.segment) : Array.from(str);
+}
+export function countChars(str){
+    // 該当する文字がなければ分割しない（長い原稿の入力を重くしないため）
+    return COMBINED_CHAR_RE.test(str) ? splitChars(str).length : str.length;
 }
