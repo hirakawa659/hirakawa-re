@@ -10558,6 +10558,40 @@ function applyGlobalWarp(){
     executeWarpKeyword(kw);
 }
 
+function warpToast(msg){
+    try{
+        let old = document.getElementById('warpToast');
+        if(old) old.remove();
+        let t = document.createElement('div');
+        t.id = 'warpToast';
+        t.textContent = msg;
+        t.style.cssText = 'position:fixed;left:50%;top:calc(var(--mbh,26px) + 62px);transform:translateX(-50%);z-index:100001;background:rgba(15,23,42,.88);color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:bold;pointer-events:none;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center';
+        document.body.appendChild(t);
+        setTimeout(()=>{ try{ t.remove(); }catch(_){} }, 1600);
+    }catch(_){}
+}
+
+/* 検索前の選択位置を控える(エディタ内の選択のみ) */
+function warpSnapshotSelection(){
+    try{
+        const sel = window.getSelection();
+        if(sel && sel.rangeCount > 0 && e.contains(sel.anchorNode)) return sel.getRangeAt(0).cloneRange();
+    }catch(_){}
+    return null;
+}
+
+/* 検索後に、端を越えて折り返したかを位置の前後で判定する(判定に失敗したら何も出さない) */
+function warpDetectWrap(prevRange, forward){
+    try{
+        if(!prevRange) return false;
+        const sel = window.getSelection();
+        if(!sel || sel.rangeCount === 0) return false;
+        const cur = sel.getRangeAt(0);
+        const c = cur.compareBoundaryPoints(Range.START_TO_START, prevRange);
+        return forward ? (c <= 0) : (c >= 0);
+    }catch(_){ return false; }
+}
+
 function warpNext(){
     const kw = getActiveWarpKeyword();
     if(!kw){
@@ -10566,6 +10600,7 @@ function warpNext(){
     }
     if(!warpFindSupported()) return;
     e.focus();
+    const prev = warpSnapshotSelection();
     let found = window.find(kw, false, false, true, false, false, false);
     if(!found){
         const sel = window.getSelection();
@@ -10575,8 +10610,10 @@ function warpNext(){
             range.collapse(true);
             sel.removeAllRanges();
             sel.addRange(range);
-            window.find(kw, false, false, false, false, false, false);
+            if(window.find(kw, false, false, false, false, false, false)) warpToast('最初のキーワードに戻りました。');
         }
+    } else if(warpDetectWrap(prev, true)){
+        warpToast('最初のキーワードに戻りました。');
     }
 }
 
@@ -10588,6 +10625,7 @@ function warpPrev(){
     }
     if(!warpFindSupported()) return;
     e.focus();
+    const prev = warpSnapshotSelection();
     let found = window.find(kw, false, true, true, false, false, false);
     if(!found){
         const sel = window.getSelection();
@@ -10597,8 +10635,10 @@ function warpPrev(){
             range.collapse(false);
             sel.removeAllRanges();
             sel.addRange(range);
-            window.find(kw, false, true, false, false, false, false);
+            if(window.find(kw, false, true, false, false, false, false)) warpToast('最後のキーワードに到達しました。');
         }
+    } else if(warpDetectWrap(prev, false)){
+        warpToast('最後のキーワードに到達しました。');
     }
 }
 
