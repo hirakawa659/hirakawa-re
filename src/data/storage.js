@@ -1,7 +1,7 @@
 /**
  * データ管理・ローカルストレージ・履歴（アンドゥ/リドゥ）・タスクスケジュール
  */
-import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs } from '../utils/text.js';
+import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs, countChars } from '../utils/text.js';
 
 // グローバルデータ参照
 export const SCHEMA_VERSION = 1;
@@ -277,7 +277,7 @@ export function getManuscriptStats(targetData = d) {
                         .replace(/&lt;/g, '<')
                         .replace(/&gt;/g, '>')
                         .replace(/[\r\n\s\u3000]/g, '');
-                    totalChars += plain.length;
+                    totalChars += countChars(plain);
                 }
             } else if (it.type === 'folder') {
                 folderCount++;
