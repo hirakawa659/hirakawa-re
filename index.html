@@ -3515,7 +3515,7 @@ function showIdbUsage(){
   back.innerHTML='<div role="dialog" aria-label="IndexedDB" style="background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;font:13px/1.6 sans-serif;text-align:left"><b>IndexedDB（localStorageの%には含まれません）</b><div style="white-space:pre-line;margin:8px 0">確認中…</div><button type="button" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b">閉じる</button></div>';
   back.onclick=ev=>{ if(ev.target===back||ev.target.tagName==='BUTTON') back.remove(); };
   document.body.appendChild(back);
-  const out=back.querySelector('div div');
+  const out=back.querySelector('[role=dialog] > div');
   const main=document.createElement('div');
   main.textContent=ManuscriptStore.mode==='idb'?'原稿データ：約'+size((ManuscriptStore.peek()||'').length):'原稿はまだlocalStorageに保存されています';
   out.before(main);
