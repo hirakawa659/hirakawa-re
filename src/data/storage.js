@@ -302,6 +302,44 @@ export function getManuscriptStats(targetData = d) {
 // 安全バックアップ（上書き直前・競合時の復元用スナップショット）
 const MAX_SAFETY_SNAPSHOTS = 12;
 
+// 控えは IndexedDB('novel-editor-snapshots' の 'list')に置く。以前の版が残した控えもここから読める
+function trimSnapshots(list) {
+    list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    let pushCount = 0;
+    return list.filter(x => x.reason !== 'before_cloud_push' || ++pushCount <= 3).slice(0, MAX_SAFETY_SNAPSHOTS);
+}
+
+function readLocalSnapshots() {
+    try {
+        const list = JSON.parse(localStorage.getItem('n_safety_snapshots') || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+}
+
+// 読み出し・追加・localStorage からの移動を1つのトランザクションで行う
+function updateSnapshots(added) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open('novel-editor-snapshots', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('kv');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('kv', 'readwrite'), store = tx.objectStore('kv');
+            const get = store.get('list');
+            let list = [];
+            get.onsuccess = () => {
+                const stored = Array.isArray(get.result) ? get.result : [];
+                const moved = readLocalSnapshots().filter(x => !stored.some(y => y.id === x.id));
+                const extra = added ? [added, ...moved] : moved;
+                list = extra.length ? trimSnapshots([...extra, ...stored]) : stored;
+                if (extra.length) store.put(list, 'list');
+            };
+            tx.oncomplete = () => { db.close(); localStorage.removeItem('n_safety_snapshots'); resolve(list); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+        };
+    });
+}
+
 export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
     try {
         let target = customData || d;
@@ -319,19 +357,7 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
             data: JSON.parse(JSON.stringify(target))
         };
 
-        let saved = localStorage.getItem('n_safety_snapshots');
-        let list = saved ? JSON.parse(saved) : [];
-        if (!Array.isArray(list)) list = [];
-
-        list.unshift(snapshot);
-        // 「クラウド保存前」は直近3件だけ残し、他の退避が押し出されないようにする
-        let pushCount = 0;
-        list = list.filter(x => x.reason !== 'before_cloud_push' || ++pushCount <= 3);
-        if (list.length > MAX_SAFETY_SNAPSHOTS) {
-            list = list.slice(0, MAX_SAFETY_SNAPSHOTS);
-        }
-
-        localStorage.setItem('n_safety_snapshots', JSON.stringify(list));
+        updateSnapshots(snapshot).catch(e => console.warn('Failed to save safety snapshot:', e));
         return snapshot;
     } catch (e) {
         console.warn('Failed to save safety snapshot:', e);
@@ -339,30 +365,38 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
     }
 }
 
-export function getSafetySnapshots() {
+export async function getSafetySnapshots() {
     try {
-        let saved = localStorage.getItem('n_safety_snapshots');
-        let list = saved ? JSON.parse(saved) : [];
-        return Array.isArray(list) ? list : [];
+        return await updateSnapshots(null);
     } catch (e) {
-        return [];
+        console.warn('Failed to read safety snapshots:', e);
+        return readLocalSnapshots();
     }
 }
 
-export function restoreSafetySnapshot(snapshotId) {
-    let snapshots = getSafetySnapshots();
+export async function restoreSafetySnapshot(snapshotId) {
+    let snapshots = await getSafetySnapshots();
     let target = snapshots.find(s => s.id === snapshotId);
-    if (!target || !target.data) return false;
+    if (!target || !target.data || !Array.isArray(target.data.r)) return false;
 
     // 現在の状態も直前バックアップ
     saveSafetySnapshot('before_snapshot_restore');
     setGlobalData(target.data);
+    // 開いていた紙が控えに無い場合は、最初の紙を開く
+    if (!f || !g(f)) {
+        let first = null;
+        walkAllItems(it => { if (!first && it.type === 'file') first = it.id; });
+        if (first) setCurrentFileId(first);
+    }
     s();
     if (typeof window.r === 'function') window.r();
     if (typeof window.o === 'function' && f) window.o(f);
     if (typeof window.updateCurrentStoryDisplay === 'function') window.updateCurrentStoryDisplay();
     return true;
 }
+
+// localStorage に残っている控えを起動時に移す
+if (typeof localStorage !== 'undefined' && localStorage.getItem('n_safety_snapshots') !== null) getSafetySnapshots();
 
 // データ初期読み込み
 export function loadInitialData() {
