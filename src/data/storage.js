@@ -1,7 +1,7 @@
 /**
  * データ管理・ローカルストレージ・履歴（アンドゥ/リドゥ）・タスクスケジュール
  */
-import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs, countChars } from '../utils/text.js';
+import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs } from '../utils/text.js';
 
 // グローバルデータ参照
 export const SCHEMA_VERSION = 1;
@@ -17,7 +17,7 @@ export function getDeviceId() {
 
 export let d = (function() {
     try {
-        let saved = typeof window !== 'undefined' ? window.ManuscriptStore?.peek() : null;
+        let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('n_d') : null;
         if (saved) {
             let parsed = JSON.parse(saved);
             if (parsed && Array.isArray(parsed.r)) return parsed;
@@ -86,7 +86,7 @@ export function getGlobalData() {
         res = d;
     } else {
         try {
-            let saved = typeof window !== 'undefined' ? window.ManuscriptStore?.peek() : null;
+            let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('n_d') : null;
             if (saved) {
                 let parsed = JSON.parse(saved);
                 if (parsed && Array.isArray(parsed.r)) {
@@ -193,14 +193,6 @@ export function walkAllItems(fn, list = null) {
     }
 }
 
-// 保存に失敗したら、本体の赤い警告を出す（警告が出せなくても保存処理は止めない）
-function notifySaveFailure(err) {
-    console.error('Storage save error:', err);
-    try {
-        window.showStorageBanner?.('保存できていません（ブラウザの保存容量がいっぱいの可能性があります）。今の内容が消えるおそれがあります。すぐに「.txt保存」でバックアップを取ってください。', 3);
-    } catch (e) { console.warn(e); }
-}
-
 // 保存処理
 export function s() {
     if (!d) return;
@@ -210,12 +202,12 @@ export function s() {
         d.updatedAt = new Date().toISOString();
         if (!d.deviceId) d.deviceId = getDeviceId();
 
-        window.ManuscriptStore.write(JSON.stringify(d)).catch(notifySaveFailure);
+        localStorage.setItem('n_d', JSON.stringify(d));
         localStorage.setItem('n_last_saved_time', String(Date.now()));
         let activeId = getCurrentFileId();
         if (activeId) localStorage.setItem('n_c', activeId);
     } catch (err) {
-        notifySaveFailure(err);
+        console.error('Storage save error:', err);
     }
 }
 
@@ -285,7 +277,7 @@ export function getManuscriptStats(targetData = d) {
                         .replace(/&lt;/g, '<')
                         .replace(/&gt;/g, '>')
                         .replace(/[\r\n\s\u3000]/g, '');
-                    totalChars += countChars(plain);
+                    totalChars += plain.length;
                 }
             } else if (it.type === 'folder') {
                 folderCount++;
@@ -317,14 +309,19 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
             data: JSON.parse(JSON.stringify(target))
         };
 
-        // IndexedDBへ保存。使えないときは今まで通りlocalStorageへ
-        syncSnapshots(snapshot).catch(err => {
-            console.warn('IndexedDB snapshot failed:', err);
-            try {
-                localStorage.setItem('n_safety_snapshots', JSON.stringify(mergeSnapshots([snapshot], readLegacySnapshots())));
-            } catch (e) { console.warn('Failed to save safety snapshot:', e); }
-        });
+        let saved = localStorage.getItem('n_safety_snapshots');
+        let list = saved ? JSON.parse(saved) : [];
+        if (!Array.isArray(list)) list = [];
 
+        list.unshift(snapshot);
+        // 「クラウド保存前」は直近3件だけ残し、他の退避が押し出されないようにする
+        let pushCount = 0;
+        list = list.filter(x => x.reason !== 'before_cloud_push' || ++pushCount <= 3);
+        if (list.length > MAX_SAFETY_SNAPSHOTS) {
+            list = list.slice(0, MAX_SAFETY_SNAPSHOTS);
+        }
+
+        localStorage.setItem('n_safety_snapshots', JSON.stringify(list));
         return snapshot;
     } catch (e) {
         console.warn('Failed to save safety snapshot:', e);
@@ -332,67 +329,18 @@ export function saveSafetySnapshot(reason = 'auto_backup', customData = null) {
     }
 }
 
-function readLegacySnapshots() {
+export function getSafetySnapshots() {
     try {
-        const list = JSON.parse(localStorage.getItem('n_safety_snapshots') || '[]');
+        let saved = localStorage.getItem('n_safety_snapshots');
+        let list = saved ? JSON.parse(saved) : [];
         return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
-}
-
-function mergeSnapshots(...lists) {
-    const map = new Map();
-    lists.flat().forEach(x => { if (x && x.id && !map.has(x.id)) map.set(x.id, x); });
-    return [...map.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, MAX_SAFETY_SNAPSHOTS);
-}
-
-let snapshotDbPromise = null;
-function openSnapshotDb() {
-    if (!snapshotDbPromise) {
-        snapshotDbPromise = new Promise((resolve, reject) => {
-            const req = indexedDB.open('novel-editor-snapshots', 1);
-            req.onupgradeneeded = () => req.result.createObjectStore('kv');
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-        });
-        snapshotDbPromise.catch(() => { snapshotDbPromise = null; });
+    } catch (e) {
+        return [];
     }
-    return snapshotDbPromise;
 }
 
-// 読み込み・古い控えのコピー・追加を1つのトランザクションで行う（順番の入れ違いを防ぐ）
-function syncSnapshots(added) {
-    return openSnapshotDb().then(db => new Promise((resolve, reject) => {
-        const tx = db.transaction('kv', 'readwrite');
-        const store = tx.objectStore('kv');
-        const req = store.get('list');
-        let list = [];
-        req.onsuccess = () => {
-            list = mergeSnapshots(added ? [added] : [], req.result || [], readLegacySnapshots());
-            store.put(list, 'list');
-        };
-        tx.oncomplete = () => resolve(list);
-        tx.onabort = tx.onerror = () => reject(tx.error);
-    }));
-}
-
-export async function getSafetySnapshots() {
-    try { return await syncSnapshots(); }
-    catch (e) { console.warn(e); return readLegacySnapshots(); }
-}
-
-// localStorageに古い控えが残っていて、IndexedDBが使える場合だけ true
-export async function canRemoveLegacySnapshots() {
-    if (localStorage.getItem('n_safety_snapshots') === null) return false;
-    try { await syncSnapshots(); return true; } catch (e) { return false; }
-}
-
-export async function removeLegacySnapshots() {
-    await syncSnapshots(); // コピーに失敗したら例外になり、削除しない
-    localStorage.removeItem('n_safety_snapshots');
-}
-
-export async function restoreSafetySnapshot(snapshotId) {
-    let snapshots = await getSafetySnapshots();
+export function restoreSafetySnapshot(snapshotId) {
+    let snapshots = getSafetySnapshots();
     let target = snapshots.find(s => s.id === snapshotId);
     if (!target || !target.data) return false;
 
@@ -408,7 +356,7 @@ export async function restoreSafetySnapshot(snapshotId) {
 
 // データ初期読み込み
 export function loadInitialData() {
-    let saved = window.ManuscriptStore.peek();
+    let saved = localStorage.getItem('n_d');
     if (saved) {
         try {
             d = JSON.parse(saved);
@@ -417,7 +365,7 @@ export function loadInitialData() {
             if (!d.updatedAt) d.updatedAt = new Date().toISOString();
             if (!d.deviceId) d.deviceId = getDeviceId();
         } catch (e) {
-            console.error('Failed to parse n_d:', e);
+            console.error('Failed to parse n_d from localStorage:', e);
             d = {
                 schemaVersion: SCHEMA_VERSION,
                 updatedAt: new Date().toISOString(),
