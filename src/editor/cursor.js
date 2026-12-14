@@ -3,6 +3,7 @@
  */
 import { ensureGridLines } from './grid.js';
 import { s } from '../data/storage.js';
+import { countChars } from '../utils/text.js';
 
 export let lastHandleTime = 0;
 export let lastTouchPos = null;
@@ -229,8 +230,8 @@ export function updateSelectionCountBadge() {
         return;
     }
     const txt = sel.toString();
-    const totalChars = txt.length;
-    const pureChars = txt.replace(/[\s\u3000\r\n]/g, '').length;
+    const totalChars = countChars(txt);
+    const pureChars = countChars(txt.replace(/[\s\u3000\r\n]/g, ''));
     if (totalChars === 0) {
         badge.style.opacity = '0';
         badge.style.display = 'none';
