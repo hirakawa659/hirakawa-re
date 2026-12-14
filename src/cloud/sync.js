@@ -6,6 +6,7 @@ import {
     f,
     s,
     g,
+    writeManuscript,
     setGlobalData,
     setCurrentFileId,
     walkAllItems,
@@ -302,7 +303,7 @@ export function applyCloudDataToLocal(record) {
     // s() が付ける現在時刻を、クラウド側の日時に戻す（編集していないのに競合になるのを防ぐ）
     if (record.data.d.updatedAt || record.updated_at) {
         d.updatedAt = record.updated_at || record.data.d.updatedAt;
-        localStorage.setItem('n_d', JSON.stringify(d));
+        writeManuscript(JSON.stringify(d));
     }
 
     const l = document.getElementById('l');
