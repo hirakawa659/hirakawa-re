@@ -894,7 +894,8 @@ const APP_REVISIONS = [
     { n: 48, date: '2026-12-13', text: '修正：端末一覧モーダルが同期モーダルの下に隠れる問題を修正(z-index)／更新ボタンに更新中表示と更新時刻を追加／端末登録(upsert)の失敗理由をモーダル内に表示' },
     { n: 49, date: '2026-12-13', text: '修正：端末一覧の更新ボタンが未ログイン時・通信不可時に無反応に見える問題を修正（常に「確認中」表示と確認時刻を出す／ログイン画面へのボタン／10秒タイムアウト／例外時も更新中のまま固まらない）' },
     { n: 50, date: '2026-12-13', text: '修正：端末一覧で、ログイン中なのに「ログインしていません」と出る問題に対応（currentUserが空でもSupabaseのセッションを直接確認して拾い直す／確認結果を表示）' },
-    { n: 51, date: '2026-12-14', text: '改善：原稿データの保存先を localStorage から IndexedDB に変更（src/data/idb.js）。初回起動時に自動で移行し、移行前のデータは控えとして残す' }
+    { n: 51, date: '2026-12-14', text: '改善：原稿データの保存先を localStorage から IndexedDB に変更（src/data/idb.js）。初回起動時に自動で移行し、移行前のデータは控えとして残す' },
+    { n: 52, date: '2026-12-14', text: '修正：𠮷や絵文字などが2文字と数えられていた問題を修正（本文・セリフ・選択範囲・ゴミ箱・競合画面の文字数）' }
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -2535,9 +2536,9 @@ function checkAndDisplaySelectionCount(){
     if(lines && lines.length > 0){
         for(let i = 0; i < lines.length; i++){
             let line = lines[i];
-            totalChars += line.length;
+            totalChars += countChars(line);
             let noSpace = line.replace(/[\s\u3000]/g, '');
-            withoutSpaces += noSpace.length;
+            withoutSpaces += countChars(noSpace);
         }
     }
 
@@ -2893,8 +2894,20 @@ function getEditorPureTextFromHtml(html){
     return getEditorPureTextFromElement(wrapper);
 }
 
+// 見た目の1文字を1文字として数える（𠮷・絵文字・結合した濁点など）
+const COMBINED_CHAR_RE=/[\uD800-\uDFFF\u0300-\u036F\u200D\u20E3\u3099\u309A\uFE00-\uFE0F]/;
+const graphemeSegmenter=(typeof Intl!=='undefined' && Intl.Segmenter) ? new Intl.Segmenter('ja',{granularity:'grapheme'}) : null;
+function splitChars(str){
+    return graphemeSegmenter ? Array.from(graphemeSegmenter.segment(str), x=>x.segment) : Array.from(str);
+}
+function countChars(str){
+    // 該当する文字がなければ分割しない（長い原稿の入力を重くしないため）
+    return COMBINED_CHAR_RE.test(str) ? splitChars(str).length : str.length;
+}
+
 function countDialogueChars(fullText){
     if(!fullText) return 0;
+    const chars = splitChars(fullText);
     const isOpen = ch => ch === '「' || ch === '『' || ch === '(' || ch === '（';
     const isClose = ch => ch === '」' || ch === '』' || ch === ')' || ch === '）';
 
@@ -2902,8 +2915,8 @@ function countDialogueChars(fullText){
     // （これが無いと、閉じ忘れ括弧が1個あるだけで、それより後ろにある
     //   正常に閉じているセリフまで巻き込んで数えられなくなるバグがあった）
     let openStack = [];
-    for(let i = 0; i < fullText.length; i++){
-        let ch = fullText[i];
+    for(let i = 0; i < chars.length; i++){
+        let ch = chars[i];
         if(isOpen(ch)) openStack.push(i);
         else if(isClose(ch)) { if(openStack.length > 0) openStack.pop(); }
     }
@@ -2913,8 +2926,8 @@ function countDialogueChars(fullText){
     let count = 0;      // 確定カウント（閉じ括弧が来た「」ペアの分だけ）
     let pending = 0;    // 開いた括弧の中で、まだ閉じていない分の暫定カウント
     let depth = 0;
-    for(let i = 0; i < fullText.length; i++){
-        let ch = fullText[i];
+    for(let i = 0; i < chars.length; i++){
+        let ch = chars[i];
         if(orphanOpenIdx.has(i)) continue;
         if(isOpen(ch)){
             depth++;
@@ -2947,9 +2960,9 @@ function countCharsFromLines(lines){
     let lastContentIdx = -1;
     for(let i=0; i<lines.length; i++){
         let line = lines[i];
-        totalChars += line.length;
+        totalChars += countChars(line);
         let noSpace = line.replace(/[\s\u3000]/g,'');
-        withoutSpaces += noSpace.length;
+        withoutSpaces += countChars(noSpace);
         if(noSpace.length > 0){
             lastContentIdx = i;
         }
@@ -9374,7 +9387,7 @@ function renderTrashList(){
             detailStr = `フォルダ（紙 ${fc}枚）`;
         } else {
             let pure = getStoryPlainText(it.content || '').replace(/[\s\u3000]/g, '');
-            detailStr = `紙（${pure.length.toLocaleString()}文字）`;
+            detailStr = `紙（${countChars(pure).toLocaleString()}文字）`;
         }
         
         let infoDiv = document.createElement('div');
