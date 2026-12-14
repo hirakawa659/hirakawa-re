@@ -2900,6 +2900,11 @@ const graphemeSegmenter=(typeof Intl!=='undefined' && Intl.Segmenter) ? new Intl
 function splitChars(str){
     return graphemeSegmenter ? Array.from(graphemeSegmenter.segment(str), x=>x.segment) : Array.from(str);
 }
+// 書記素（見た目の1文字）単位で省略する。絵文字などを途中で切って文字化けさせない
+function truncText(str,max,keep){
+    const chars=splitChars(String(str));
+    return chars.length>max ? chars.slice(0,keep).join('')+'…' : String(str);
+}
 function countChars(str){
     // 該当する文字がなければ分割しない（長い原稿の入力を重くしないため）
     return COMBINED_CHAR_RE.test(str) ? splitChars(str).length : str.length;
@@ -3509,7 +3514,10 @@ function showIdbUsage(){
   const back=document.createElement('div');
   back.style.cssText='position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px';
   back.innerHTML='<div role="dialog" aria-label="IndexedDB" style="background:#fff;color:#1e293b;border-radius:12px;padding:16px;width:100%;max-width:380px;font:13px/1.6 sans-serif;text-align:left"><b>IndexedDB（localStorageの%には含まれません）</b><div style="white-space:pre-line;margin:8px 0">確認中…</div><button type="button" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b">閉じる</button></div>';
-  back.onclick=ev=>{ if(ev.target===back||ev.target.tagName==='BUTTON') back.remove(); };
+  const onKey=ev=>{ if(ev.key==='Escape') done(); };
+  const done=()=>{ back.remove(); document.removeEventListener('keydown',onKey); };
+  back.onclick=ev=>{ if(ev.target===back||ev.target.tagName==='BUTTON') done(); };
+  document.addEventListener('keydown',onKey);
   document.body.appendChild(back);
   showSnapshotDbUsage(back.querySelector('div div'),size);
 }
@@ -3765,7 +3773,7 @@ function updateGhostContent(item, action){
         ? getFolderIconSvg(false, '#2563eb')
         : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`);
     let rawName = item.name || (item.type === 'folder' ? '新規フォルダ' : '無題');
-    let displayName = rawName.length > 15 ? rawName.substring(0, 14) + '…' : rawName;
+    let displayName = truncText(rawName, 15, 14);
     
     let html = `<div class="ghost-title-line"><span style="display:inline-flex;align-items:center">${icon}</span><span>${escapeHtml(displayName)}</span></div>`;
     
@@ -3773,17 +3781,17 @@ function updateGhostContent(item, action){
         if(action.position === 'inside'){
             let targetCtx = findItemContext(action.targetId);
             let targetRawName = (targetCtx && targetCtx.item.name) ? targetCtx.item.name : 'フォルダ';
-            let targetDisplayName = targetRawName.length > 12 ? targetRawName.substring(0, 11) + '…' : targetRawName;
+            let targetDisplayName = truncText(targetRawName, 12, 11);
             html += `<span class="ghost-action-badge ghost-action-inside">${getFolderIconSvg(false, '#ffffff')} 「${escapeHtml(targetDisplayName)}」の中に入れる</span>`;
         }else if(action.position === 'before'){
             let targetCtx = findItemContext(action.targetId);
             let targetRawName = (targetCtx && targetCtx.item.name) ? targetCtx.item.name : '項目';
-            let targetDisplayName = targetRawName.length > 12 ? targetRawName.substring(0, 11) + '…' : targetRawName;
+            let targetDisplayName = truncText(targetRawName, 12, 11);
             html += `<span class="ghost-action-badge ghost-action-before">↑ 「${escapeHtml(targetDisplayName)}」の上に並べる</span>`;
         }else if(action.position === 'after'){
             let targetCtx = findItemContext(action.targetId);
             let targetRawName = (targetCtx && targetCtx.item.name) ? targetCtx.item.name : '項目';
-            let targetDisplayName = targetRawName.length > 12 ? targetRawName.substring(0, 11) + '…' : targetRawName;
+            let targetDisplayName = truncText(targetRawName, 12, 11);
             html += `<span class="ghost-action-badge ghost-action-after">↓ 「${escapeHtml(targetDisplayName)}」の下に並べる</span>`;
         }else if(action.position === 'root-end'){
             html += `<span class="ghost-action-badge ghost-action-root">⬇ リストの末尾に並べる</span>`;
@@ -7467,7 +7475,7 @@ function getHeaderItemInfo(el){
             name = t.replace(/\s+/g, ' ').trim();
         }
     }
-    if(name.length > 12) name = name.substring(0, 11) + '…';
+    name = truncText(name, 12, 11);
 
     let icon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>`;
     if(id === 'tool_save_txt'){
@@ -7530,7 +7538,7 @@ function getLinenumItemInfo(el){
     }
     let text = el.innerText || el.textContent || '';
     text = text.replace(/\s+/g, ' ').trim();
-    if(text.length > 10) text = text.substring(0, 9) + '…';
+    text = truncText(text, 10, 9);
     return {
         name: text || 'ツール',
         icon: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/></svg>`
@@ -7772,6 +7780,11 @@ function initToolDragAndDrop(){
     }, { passive: false });
 
     function finishDrag(e){
+        // 別の指・別のポインターのイベントは無視（ドラッグ表示や状態に触れない）
+        if(!dragItem || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+        // pointercancel（OS・ブラウザによる中断）は並び替えを確定しない
+        const cancelled = (e.type === 'pointercancel');
+
         clearPressTimer();
         stopAutoScroll();
         clearIndicators();
@@ -7779,14 +7792,12 @@ function initToolDragAndDrop(){
         let ghost = document.getElementById('treeDragGhost');
         if(ghost) ghost.style.display = 'none';
 
-        if(!dragItem || (activePointerId !== null && e.pointerId !== activePointerId)) return;
-
         if(hasDragged || isDragMode){
             suppressClickUntil = Date.now() + 350;
             dragItem.classList.remove('tool-item-dragging');
             try { dragItem.releasePointerCapture(e.pointerId); } catch(err){}
 
-            if(currentDropAction && currentDropAction.targetItem){
+            if(!cancelled && currentDropAction && currentDropAction.targetItem){
                 let { targetItem, position } = currentDropAction;
                 if(position === 'before'){
                     header.insertBefore(dragItem, targetItem);
@@ -8042,20 +8053,23 @@ function initLinenumToolDragAndDrop(){
     }, { passive: false });
 
     function finishDrag(e){
+        // 別の指・別のポインターのイベントは無視（ドラッグ表示や状態に触れない）
+        if(!dragItem || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+        // pointercancel（OS・ブラウザによる中断）は並び替えを確定しない
+        const cancelled = (e.type === 'pointercancel');
+
         clearPressTimer();
         clearIndicators();
 
         let ghost = document.getElementById('treeDragGhost');
         if(ghost) ghost.style.display = 'none';
 
-        if(!dragItem || (activePointerId !== null && e.pointerId !== activePointerId)) return;
-
         if(hasDragged || isDragMode){
             suppressClickUntil = Date.now() + 350;
             dragItem.classList.remove('linenum-tool-item-dragging');
             try { dragItem.releasePointerCapture(e.pointerId); } catch(err){}
 
-            if(currentDropAction && currentDropAction.targetItem){
+            if(!cancelled && currentDropAction && currentDropAction.targetItem){
                 let { targetItem, position } = currentDropAction;
                 if(position === 'before'){
                     toolbar.insertBefore(dragItem, targetItem);
