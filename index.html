@@ -2674,6 +2674,12 @@ function tateLayout(num){   // 行送り/字送り の比（Word保存時の行�
     return { lines: gm.lines, ratio: gm.lp / gm.pitch };
 }
 let tateModalTargetId = null;
+function tateModalUpdateApplyLabel(){
+    const cb = document.getElementById('tateModalOn');
+    const btn = document.getElementById('tateModalApplyBtn');
+    if(!cb || !btn) return;
+    btn.textContent = cb.checked ? '縦書きにして適用' : '横書きにして適用';
+}
 function tateModalUpdatePreview(){
     const c = parseInt(document.getElementById('tateModalChars').value, 10) || 40;
     const l = parseInt(document.getElementById('tateModalLines').value, 10) || 36;
@@ -2701,6 +2707,7 @@ function openTateModal(ev){
     selC.value = String(curC);
     document.getElementById('tateModalLines').value = String(clampTateLines(item.vLines));
     tateModalUpdatePreview();
+    tateModalUpdateApplyLabel();
     document.getElementById('tateModal').style.display = 'flex';
 }
 function closeTateModal(){
@@ -12287,7 +12294,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
       </div>
       <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
         <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:bold;color:#1e293b;cursor:pointer">
-          <input type="checkbox" id="tateModalOn" style="width:18px;height:18px"> 縦書きモードにする（マス目なし）
+          <input type="checkbox" id="tateModalOn" style="width:18px;height:18px" onchange="tateModalUpdateApplyLabel()"> 縦書きモードにする（マス目なし）
         </label>
       </div>
       <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
@@ -12310,7 +12317,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
       </div>
       <div style="display:flex;gap:8px">
         <button type="button" onclick="closeTateModal()" style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#334155;font-weight:bold;cursor:pointer">キャンセル</button>
-        <button type="button" onclick="saveTateModal()" style="flex:1;padding:10px;border:1px solid #1d4ed8;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer">この紙に適用</button>
+        <button type="button" id="tateModalApplyBtn" onclick="saveTateModal()" style="flex:1;padding:10px;border:1px solid #1d4ed8;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer">この紙に適用</button>
       </div>
     </div>
   </div>
