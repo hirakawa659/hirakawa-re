@@ -3437,6 +3437,20 @@ async function removeLocalCopy(){
   try{ await ManuscriptStore.removeLegacyCopy(); checkStorageUsage(true); alert('消去しました。'); }
   catch(err){ alert('消去できませんでした：'+err.message); }
 }
+// ===== 安全バックアップ履歴だけを消去。今の原稿は消えない =====
+function removeSafetySnapshots(done){
+  if(!confirm('安全バックアップ履歴を消去します。\n過去の時点には戻せなくなります。今の原稿は消えません。')) return;
+  const fail=()=>alert('消去できませんでした。');
+  const req=indexedDB.open('novel-editor-snapshots',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('kv');
+  req.onerror=fail;
+  req.onsuccess=()=>{
+    const db=req.result, tx=db.transaction('kv','readwrite');
+    tx.objectStore('kv').delete('list');
+    tx.onabort=()=>{ db.close(); fail(); };
+    tx.oncomplete=()=>{ db.close(); localStorage.removeItem('n_safety_snapshots'); checkStorageUsage(true); if(done) done(); alert('消去しました。'); };
+  };
+}
 function showStorageBreakdown(){
   const sum={old:0,text:0,fmt:0,img:0,trash:0,meta:0,r:0,corrupt:0,auth:0,etc:0}, papers=[], others=[];
   let nd=0;
@@ -3520,6 +3534,11 @@ function showIdbUsage(){
   main.textContent=ManuscriptStore.mode==='idb'?'原稿データ：約'+size((ManuscriptStore.peek()||'').length):'原稿はまだlocalStorageに保存されています';
   out.before(main);
   showSnapshotDbUsage(out,size);
+  const del=document.createElement('button');
+  del.type='button'; del.textContent='安全バックアップ履歴を消去（今の原稿は消えない）';
+  del.style.cssText='width:100%;margin-bottom:8px;padding:8px;border:1px solid #fca5a5;border-radius:8px;background:#fef2f2;color:#b91c1c';
+  del.onclick=ev=>{ ev.stopPropagation(); removeSafetySnapshots(()=>back.remove()); };
+  out.parentNode.insertBefore(del,out.nextSibling);
 }
 [['lsUsageBtn',showStorageBreakdown],['idbUsageBtn',showIdbUsage]].forEach(([id,open])=>{
   const btn=document.getElementById(id);
