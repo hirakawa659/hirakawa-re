@@ -90,8 +90,8 @@
   function write(json) {
     if (!enabled || frozen || stale) return Promise.resolve();
     if (mode === 'local') {
-      try { localStorage.setItem(KEY, json); cache = json; return Promise.resolve(); }
-      catch (err) { return Promise.reject(err); }
+      localStorage.setItem(KEY, json); // 失敗は呼び出し元へ例外で返す
+      cache = json; return Promise.resolve();
     }
     if (json === cache && !failed) return last;   // 内容が同じなら書かない
     cache = json;
@@ -111,6 +111,10 @@
     return last;
   }
 
+  function editedAt(json) {
+    try { return Date.parse(JSON.parse(json).updatedAt) || 0; } catch (_) { return 0; }
+  }
+
   async function load() {
     const legacy = lsGet(KEY), migrated = lsGet(FLAG) === '1';
     try {
@@ -122,6 +126,12 @@
       if (pending && typeof pending.json === 'string' && (!rec || (pending.rev === rec.rev && pending.at > rec.savedAt))) {
         await put(await open(), pending.json);
         cache = pending.json;
+      } else if (rec && legacy !== null && editedAt(legacy) > rec.savedAt) {
+        // 旧版(localStorage保存)で後から書かれた原稿がある：新しい方を採り、IndexedDB側は退避する
+        const conn = await open();
+        conn.transaction(STORE, 'readwrite').objectStore(STORE).put(rec, KEY + '_replaced');
+        await put(conn, legacy);
+        cache = legacy;
       } else if (!rec && legacy !== null) {
         await put(await open(), legacy);             // 移行
         const check = await readRecord();
