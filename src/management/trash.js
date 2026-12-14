@@ -1,7 +1,7 @@
 /**
  * ゴミ箱管理・復元・完全消去
  */
-import { escapeHtml, getStoryPlainText } from '../utils/text.js';
+import { escapeHtml, getStoryPlainText, countChars } from '../utils/text.js';
 import { d, s } from '../data/storage.js';
 
 export function updateTrashCount() {
@@ -142,7 +142,7 @@ export function renderTrashList() {
             detailStr = `フォルダ（紙 ${fc}枚）`;
         } else {
             let pure = getStoryPlainText(it.content || '').replace(/[\s\u3000]/g, '');
-            detailStr = `紙（${pure.length.toLocaleString()}文字）`;
+            detailStr = `紙（${countChars(pure).toLocaleString()}文字）`;
         }
 
         let infoDiv = document.createElement('div');
