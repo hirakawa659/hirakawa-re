@@ -193,6 +193,14 @@ export function walkAllItems(fn, list = null) {
     }
 }
 
+// 保存に失敗したら、本体の赤い警告を出す（警告が出せなくても保存処理は止めない）
+function notifySaveFailure(err) {
+    console.error('Storage save error:', err);
+    try {
+        window.showStorageBanner?.('保存できていません（ブラウザの保存容量がいっぱいの可能性があります）。今の内容が消えるおそれがあります。すぐに「.txt保存」でバックアップを取ってください。', 3);
+    } catch (e) { console.warn(e); }
+}
+
 // 保存処理
 export function s() {
     if (!d) return;
@@ -202,12 +210,12 @@ export function s() {
         d.updatedAt = new Date().toISOString();
         if (!d.deviceId) d.deviceId = getDeviceId();
 
-        window.ManuscriptStore.write(JSON.stringify(d)).catch(err => console.error('Storage save error:', err));
+        window.ManuscriptStore.write(JSON.stringify(d)).catch(notifySaveFailure);
         localStorage.setItem('n_last_saved_time', String(Date.now()));
         let activeId = getCurrentFileId();
         if (activeId) localStorage.setItem('n_c', activeId);
     } catch (err) {
-        console.error('Storage save error:', err);
+        notifySaveFailure(err);
     }
 }
 
