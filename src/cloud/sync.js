@@ -12,8 +12,6 @@ import {
     getDeviceId,
     saveSafetySnapshot,
     getSafetySnapshots,
-    canRemoveLegacySnapshots,
-    removeLegacySnapshots,
     restoreSafetySnapshot,
     getManuscriptStats,
     SCHEMA_VERSION
@@ -126,8 +124,6 @@ export function scheduleCloudSync() {
  * @param {boolean} isForce 強制上書きフラグ（競合解決時や手動保存時）
  */
 export async function pushToCloud(isForce = false) {
-    await window.ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
-    if (window.__staleTab) return; // 古い画面の原稿はクラウドへ送らない
     const sb = getSupabase();
     if (!sb || !currentUser) return { success: false, reason: 'not_logged_in' };
     try {
@@ -137,15 +133,21 @@ export async function pushToCloud(isForce = false) {
         if (!isForce) {
             const baseCloudSyncMs = parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10);
             if (baseCloudSyncMs > 0) {
-                const { data: remoteRecord } = await sb
+                const { data: remoteRecord, error: checkError } = await sb
                     .from('user_novels')
                     .select('data, updated_at')
                     .eq('user_id', currentUser.id)
                     .maybeSingle();
 
+                // 確認に失敗したら送信しない
+                if (checkError) {
+                    setSyncStatusBadge('error', checkError.message);
+                    return { success: false, error: checkError };
+                }
+
                 if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
                     const comp = compareLocalAndCloud(d, remoteRecord);
-                    if (comp.status === 'conflict') {
+                    if (comp.status === 'conflict' || comp.status === 'cloud_newer') {
                         setSyncStatusBadge('conflict', '他端末で新しい更新が見つかりました');
                         saveSafetySnapshot('conflict_local_state');
                         openConflictModal(d, remoteRecord);
@@ -200,7 +202,6 @@ export async function pushToCloud(isForce = false) {
  * @param {boolean} isManual 手動ボタンによる読み込みかどうか
  */
 export async function pullFromCloud(isManual = false) {
-    await window.ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
     const sb = getSupabase();
     if (!sb || !currentUser) return;
     try {
@@ -298,6 +299,11 @@ export function applyCloudDataToLocal(record) {
         if (firstFile) setCurrentFileId(firstFile);
     }
     s();
+    // s() が付ける現在時刻を、クラウド側の日時に戻す（編集していないのに競合になるのを防ぐ）
+    if (record.data.d.updatedAt || record.updated_at) {
+        d.updatedAt = record.updated_at || record.data.d.updatedAt;
+        localStorage.setItem('n_d', JSON.stringify(d));
+    }
 
     const l = document.getElementById('l');
     if (record.data.sw && l) {
@@ -410,13 +416,12 @@ export function closeConflictModal() {
 /**
  * 安全バックアップ（スナップショット）一覧モーダル
  */
-export async function openSafetySnapshotsModal() {
+export function openSafetySnapshotsModal() {
     const modal = document.getElementById('snapshotModal');
     const listEl = document.getElementById('snapshotListContainer');
     if (!modal || !listEl) return;
 
-    const snapshots = await getSafetySnapshots();
-    const removable = await canRemoveLegacySnapshots();
+    const snapshots = getSafetySnapshots();
     listEl.innerHTML = '';
 
     if (snapshots.length === 0) {
@@ -452,19 +457,6 @@ export async function openSafetySnapshotsModal() {
         });
     }
 
-    if (removable) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = 'localStorageの古い控えを削除して容量を空ける';
-        btn.style.cssText = 'padding:8px;border:1px solid #b45309;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;cursor:pointer';
-        btn.onclick = async () => {
-            if (!confirm('上の一覧に控えが表示されていることを確認しましたか？\nlocalStorage側の古い控えを削除します（IndexedDB側は残ります）。')) return;
-            try { await removeLegacySnapshots(); btn.remove(); alert('削除しました。'); }
-            catch (e) { alert('コピーを確認できないため、削除しませんでした。'); }
-        };
-        listEl.appendChild(btn);
-    }
-
     modal.style.display = 'flex';
 }
 
@@ -473,9 +465,9 @@ export function closeSafetySnapshotsModal() {
     if (modal) modal.style.display = 'none';
 }
 
-export async function execRestoreSnapshot(snapshotId) {
+export function execRestoreSnapshot(snapshotId) {
     if (!confirm('この安全バックアップ時点の原稿状態を復元しますか？\n（現在の状態も新しいバックアップとして退避されます）')) return;
-    const ok = await restoreSafetySnapshot(snapshotId);
+    const ok = restoreSafetySnapshot(snapshotId);
     if (ok) {
         closeSafetySnapshotsModal();
         alert('指定したバックアップから原稿を復元しました。');
