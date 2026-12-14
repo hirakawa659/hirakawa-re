@@ -126,6 +126,7 @@ export function scheduleCloudSync() {
  * @param {boolean} isForce 強制上書きフラグ（競合解決時や手動保存時）
  */
 export async function pushToCloud(isForce = false) {
+    await window.ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
     if (window.__staleTab) return; // 古い画面の原稿はクラウドへ送らない
     const sb = getSupabase();
     if (!sb || !currentUser) return { success: false, reason: 'not_logged_in' };
@@ -199,6 +200,7 @@ export async function pushToCloud(isForce = false) {
  * @param {boolean} isManual 手動ボタンによる読み込みかどうか
  */
 export async function pullFromCloud(isManual = false) {
+    await window.ManuscriptStore.appReady; // 原稿の読み込み前に同期しない
     const sb = getSupabase();
     if (!sb || !currentUser) return;
     try {
