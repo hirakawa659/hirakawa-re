@@ -1158,6 +1158,19 @@ let lastStableUserScrollTop=0, lastStableLineIndex=0, lastStableLineOffset=0, la
 let currentViewMode='editor';
 let currentShelfFolderId=null;
 let adminParenthesisConvertMode = false;
+// タッチドラッグ用：ドラッグしている指（最初の1本）を覚えておき、別の指の操作はドラッグに影響させない
+let primaryTouchId=null;
+window.addEventListener('touchstart',ev=>{ if(ev.touches.length===1) primaryTouchId=ev.touches[0].identifier; },{capture:true,passive:true});
+function findPrimaryTouch(list){
+    if(primaryTouchId===null) return list[0]||null;
+    for(let i=0;i<list.length;i++) if(list[i].identifier===primaryTouchId) return list[i];
+    return null;
+}
+function primaryTouchEnded(ev){
+    if(primaryTouchId===null) return true;
+    for(let i=0;i<ev.changedTouches.length;i++) if(ev.changedTouches[i].identifier===primaryTouchId) return true;
+    return false;
+}
 let treeActiveDrag=null;
 let currentTreeDropAction=null;
 let lastDragEndTime=0;
@@ -3906,7 +3919,7 @@ function initTreeDragAndDropTouch(){
     
     window.addEventListener('touchmove', (ev)=>{
         if(!treeActiveDrag || !treeActiveDrag.isDragging) return;
-        let touch = ev.touches && ev.touches[0];
+        let touch = ev.touches && findPrimaryTouch(ev.touches);
         if(!touch) return;
         
         ev.preventDefault();
@@ -4041,8 +4054,9 @@ function initTreeDragAndDropTouch(){
         }
     }, {passive: false});
     
-    window.addEventListener('touchend', ()=>{
+    window.addEventListener('touchend', (ev)=>{
         if(!treeActiveDrag) return;
+        if(!primaryTouchEnded(ev)) return;   // 別の指が離れただけでは確定しない
         lastDragEndTime = Date.now();
         let ghost = document.getElementById('treeDragGhost');
         if(ghost) ghost.style.display = 'none';
@@ -5502,7 +5516,7 @@ function initDetectMenuDragAndDrop(){
     // ウィンドウ全体のタッチ移動追従
     window.addEventListener('touchmove', (ev) => {
         if(!detectActiveDrag || !detectActiveDrag.isDragging) return;
-        let touch = ev.touches && ev.touches[0];
+        let touch = ev.touches && findPrimaryTouch(ev.touches);
         if(!touch) return;
 
         ev.preventDefault();
@@ -5543,8 +5557,9 @@ function initDetectMenuDragAndDrop(){
     }, { passive: false });
 
     // ウィンドウ全体のタッチ終了
-    window.addEventListener('touchend', () => {
+    window.addEventListener('touchend', (ev) => {
         if(!detectActiveDrag) return;
+        if(!primaryTouchEnded(ev)) return;   // 別の指が離れただけでは確定しない
         lastDetectDragEndTime = Date.now();
         let ghost = getOrCreateDetectGhost();
         ghost.style.display = 'none';
@@ -11527,13 +11542,14 @@ try{
     }
     window.addEventListener('touchmove', (ev) => {
         if(!treeActiveDrag){ return; }
-        setOver(slotAt(ev.touches && ev.touches[0]));
+        setOver(slotAt(ev.touches && findPrimaryTouch(ev.touches)));
     }, {passive: true, capture: true});
     // captureで既存のtouchendより先に動く。窓の上で離した時は、既存の「並べ替え」が動かないように抑止する。
     window.addEventListener('touchend', (ev) => {
+        if(!treeActiveDrag){ setOver(null); return; }
+        if(!primaryTouchEnded(ev)) return;   // 別の指が離れただけでは割り当てない
         setOver(null);
-        if(!treeActiveDrag) return;
-        const el = slotAt(ev.changedTouches && ev.changedTouches[0]);
+        const el = slotAt(ev.changedTouches && findPrimaryTouch(ev.changedTouches));
         if(!el) return;
         currentTreeDropAction = null;
         assign(Number(el.dataset.mslot), treeActiveDrag.id);
