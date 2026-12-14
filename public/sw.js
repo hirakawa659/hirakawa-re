@@ -1,7 +1,8 @@
-const CACHE_NAME = 'novel-editor-v7';
+const CACHE_NAME = 'novel-editor-v8';
 const ASSETS = [
   '/',
   '/index.html',
+  '/src/data/idb.js',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
