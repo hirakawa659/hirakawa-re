@@ -3,6 +3,16 @@
  */
 import { cleanLegacyPastedHTML, cleanExcessiveSequentialBlankDivs } from '../utils/text.js';
 
+// 原稿の読み書きは ManuscriptStore(IndexedDB) に一本化する
+function readManuscript() {
+    const store = window.ManuscriptStore;
+    return (store && store.peek()) ?? localStorage.getItem('n_d');
+}
+export function writeManuscript(json) {
+    try { window.ManuscriptStore.write(json).catch(err => console.error('Storage save error:', err)); }
+    catch (err) { console.error('Storage save error:', err); }
+}
+
 // グローバルデータ参照
 export const SCHEMA_VERSION = 1;
 
@@ -17,7 +27,7 @@ export function getDeviceId() {
 
 export let d = (function() {
     try {
-        let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('n_d') : null;
+        let saved = typeof localStorage !== 'undefined' ? readManuscript() : null;
         if (saved) {
             let parsed = JSON.parse(saved);
             if (parsed && Array.isArray(parsed.r)) return parsed;
@@ -86,7 +96,7 @@ export function getGlobalData() {
         res = d;
     } else {
         try {
-            let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('n_d') : null;
+            let saved = typeof localStorage !== 'undefined' ? readManuscript() : null;
             if (saved) {
                 let parsed = JSON.parse(saved);
                 if (parsed && Array.isArray(parsed.r)) {
@@ -202,7 +212,7 @@ export function s() {
         d.updatedAt = new Date().toISOString();
         if (!d.deviceId) d.deviceId = getDeviceId();
 
-        localStorage.setItem('n_d', JSON.stringify(d));
+        writeManuscript(JSON.stringify(d));
         localStorage.setItem('n_last_saved_time', String(Date.now()));
         let activeId = getCurrentFileId();
         if (activeId) localStorage.setItem('n_c', activeId);
@@ -356,7 +366,7 @@ export function restoreSafetySnapshot(snapshotId) {
 
 // データ初期読み込み
 export function loadInitialData() {
-    let saved = localStorage.getItem('n_d');
+    let saved = readManuscript();
     if (saved) {
         try {
             d = JSON.parse(saved);
