@@ -316,8 +316,8 @@ function readLocalSnapshots() {
     } catch (e) { return []; }
 }
 
-// 読み出し・追加・localStorage からの移動を1つのトランザクションで行う
-function updateSnapshots(added) {
+// 読み出し・追加・削除・localStorage からの移動を1つのトランザクションで行う
+function updateSnapshots(added, removedId = null) {
     return new Promise((resolve, reject) => {
         const open = indexedDB.open('novel-editor-snapshots', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('kv');
@@ -332,7 +332,8 @@ function updateSnapshots(added) {
                 const moved = readLocalSnapshots().filter(x => !stored.some(y => y.id === x.id));
                 const extra = added ? [added, ...moved] : moved;
                 list = extra.length ? trimSnapshots([...extra, ...stored]) : stored;
-                if (extra.length) store.put(list, 'list');
+                if (removedId) list = list.filter(x => x.id !== removedId);
+                if (extra.length || removedId) store.put(list, 'list');
             };
             tx.oncomplete = () => { db.close(); localStorage.removeItem('n_safety_snapshots'); resolve(list); };
             tx.onabort = () => { db.close(); reject(tx.error); };
@@ -371,6 +372,17 @@ export async function getSafetySnapshots() {
     } catch (e) {
         console.warn('Failed to read safety snapshots:', e);
         return readLocalSnapshots();
+    }
+}
+
+// 指定した控えを1件だけ消す。今の原稿には触れない
+export async function deleteSafetySnapshot(snapshotId) {
+    try {
+        await updateSnapshots(null, snapshotId);
+        return true;
+    } catch (e) {
+        console.warn('Failed to delete safety snapshot:', e);
+        return false;
     }
 }
 
