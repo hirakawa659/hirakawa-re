@@ -125,6 +125,13 @@ export function compareLocalAndCloud(localData, cloudRecord) {
         } else if (!cloudChanged && localChanged) {
             return { status: 'local_newer', reason: 'local_updated_offline' };
         }
+
+        // 前回の同期から両方とも更新されておらず、更新日時も同じ版を指しているのに中身だけ違う場合。
+        // 復元時の正規化などによる細かな差で、同時に編集された証拠はないので競合扱いにしない。
+        // （競合扱いにすると、復元した直後にまた同じ画面が出てしまう）
+        if (!cloudChanged && !localChanged && Math.abs(localTimeMs - cloudTimeMs) <= 3000) {
+            return { status: 'identical', reason: 'same_version_content_differs' };
+        }
     }
 
     // 基準点がない場合のタイムスタンプ差分比較
@@ -352,8 +359,7 @@ export function applyCloudDataToLocal(record) {
  * @param {'merge_both' | 'keep_local' | 'keep_cloud'} mode
  * @param {object} cloudRecord
  */
-export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
-    if (!cloudRecord || !cloudRecord.data) return;
+async function resolveConflictInner(mode, cloudRecord) {
     dismissedConflictKey = null;
 
     if (mode === 'merge_both') {
@@ -390,6 +396,25 @@ export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
         setSyncStatusBadge('synced', null, lastSyncTimestamp);
         closeConflictModal(false);
         alert('クラウドの原稿データを復元しました。\n（直前のローカル原稿は安全バックアップに保管されました）');
+    }
+}
+
+// ボタンから呼ばれる入口。途中で失敗しても無反応にならず、理由を画面に出す。連打も防ぐ。
+let resolvingConflict = false;
+export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
+    if (resolvingConflict) return;
+    if (!cloudRecord || !cloudRecord.data) {
+        alert('競合データを読み込めませんでした。この画面を閉じて、同期画面の「クラウドから最新データを復元（読み込み）」をもう一度押してください。');
+        return;
+    }
+    resolvingConflict = true;
+    try {
+        await resolveConflictInner(mode, cloudRecord);
+    } catch (err) {
+        console.error('resolveConflict failed:', err);
+        alert('競合の解決中にエラーが発生しました：' + (err && err.message ? err.message : err));
+    } finally {
+        resolvingConflict = false;
     }
 }
 
