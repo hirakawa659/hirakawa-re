@@ -14,6 +14,7 @@ import {
     saveSafetySnapshot,
     getSafetySnapshots,
     restoreSafetySnapshot,
+    deleteSafetySnapshot,
     getManuscriptStats,
     SCHEMA_VERSION
 } from '../data/storage.js';
@@ -450,9 +451,12 @@ export async function openSafetySnapshotsModal() {
                         <span>${snap.fileCount || 0}枚</span> / <span>${(snap.totalChars || 0).toLocaleString()}文字</span> - <span style="font-weight:500;color:#1e293b">${snap.sampleTitle || '無題'}</span>
                     </div>
                 </div>
-                <button type="button" onclick="execRestoreSnapshot('${snap.id}')" style="background:#2563eb;color:#ffffff;border:none;padding:5px 10px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;flex-shrink:0">
+                <div style="display:flex;flex-direction:column;gap:8px;flex-shrink:0">
+                    <button type="button" onclick="execRestoreSnapshot('${snap.id}')" style="background:#2563eb;color:#ffffff;border:none;padding:5px 10px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;flex-shrink:0">
                     復元
                 </button>
+                    <button type="button" onclick="execDeleteSnapshot('${snap.id}')" style="background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:4px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap">削除</button>
+                </div>
             `;
             listEl.appendChild(card);
         });
@@ -464,6 +468,14 @@ export async function openSafetySnapshotsModal() {
 export function closeSafetySnapshotsModal() {
     const modal = document.getElementById('snapshotModal');
     if (modal) modal.style.display = 'none';
+}
+
+export async function execDeleteSnapshot(snapshotId) {
+    const snap = (await getSafetySnapshots()).find(x => x.id === snapshotId);
+    const label = snap ? `${formatSyncDate(snap.timestamp)}（${(snap.totalChars || 0).toLocaleString()}文字）の` : 'この';
+    if (!confirm(`${label}安全バックアップを削除しますか？\n削除すると元に戻せません。今の原稿は消えません。`)) return;
+    if (!await deleteSafetySnapshot(snapshotId)) alert('削除できませんでした。');
+    await openSafetySnapshotsModal();
 }
 
 export async function execRestoreSnapshot(snapshotId) {
