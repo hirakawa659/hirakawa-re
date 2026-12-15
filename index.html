@@ -2675,12 +2675,6 @@ function tateLayout(num){   // 行送り/字送り の比（Word保存時の行�
     return { lines: gm.lines, ratio: gm.lp / gm.pitch };
 }
 let tateModalTargetId = null;
-function tateModalUpdateApplyLabel(){
-    const cb = document.getElementById('tateModalOn');
-    const btn = document.getElementById('tateModalApplyBtn');
-    if(!cb || !btn) return;
-    btn.textContent = cb.checked ? '縦書きにして適用' : '横書きにして適用';
-}
 function tateModalUpdatePreview(){
     const c = parseInt(document.getElementById('tateModalChars').value, 10) || 40;
     const l = parseInt(document.getElementById('tateModalLines').value, 10) || 36;
@@ -2694,7 +2688,7 @@ function openTateModal(ev){
     if(!item || item.type !== 'file'){ alert('先に紙を開いてください。'); return; }
     tateModalTargetId = item.id;
     document.getElementById('tateModalSubtitle').textContent = '対象: 「' + (item.name || '無題') + '」';
-    document.getElementById('tateModalOn').checked = !!item.vertical;
+    document.getElementById('tateModalOffBtn').textContent = item.vertical ? '横書きに戻す' : '横書きを続行';
     const selC = document.getElementById('tateModalChars');
     if(selC.options.length === 0){
         let html = '';
@@ -2708,7 +2702,6 @@ function openTateModal(ev){
     selC.value = String(curC);
     document.getElementById('tateModalLines').value = String(clampTateLines(item.vLines));
     tateModalUpdatePreview();
-    tateModalUpdateApplyLabel();
     document.getElementById('tateModal').style.display = 'flex';
 }
 function closeTateModal(){
@@ -2716,10 +2709,9 @@ function closeTateModal(){
     if(m) m.style.display = 'none';
     tateModalTargetId = null;
 }
-function saveTateModal(){
+function saveTateModal(on){
     const item = tateModalTargetId ? g(tateModalTargetId) : null;
     if(!item){ closeTateModal(); return; }
-    const on = document.getElementById('tateModalOn').checked;
     const chars = clampCols(document.getElementById('tateModalChars').value);
     const lines = clampTateLines(document.getElementById('tateModalLines').value);
     if(on){
@@ -3547,6 +3539,11 @@ function showIdbUsage(){
   del.style.cssText='width:100%;margin-bottom:8px;padding:8px;border:1px solid #fca5a5;border-radius:8px;background:#fef2f2;color:#b91c1c';
   del.onclick=ev=>{ ev.stopPropagation(); removeSafetySnapshots(()=>back.remove()); };
   out.parentNode.insertBefore(del,out.nextSibling);
+  const view=document.createElement('button');
+  view.type='button'; view.textContent='安全バックアップ履歴を確認・個別に削除';
+  view.style.cssText='width:100%;margin-bottom:8px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#eff6ff;color:#1e40af';
+  view.onclick=()=>openSafetySnapshotsModal(); // このダイアログは back.onclick が閉じる
+  out.parentNode.insertBefore(view,del);
 }
 [['lsUsageBtn',showStorageBreakdown],['idbUsageBtn',showIdbUsage]].forEach(([id,open])=>{
   const btn=document.getElementById(id);
@@ -12343,11 +12340,6 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
         <span id="tateModalSubtitle" style="font-weight:bold;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">対象: 現在の紙</span>
       </div>
       <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
-        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:bold;color:#1e293b;cursor:pointer">
-          <input type="checkbox" id="tateModalOn" style="width:18px;height:18px" onchange="tateModalUpdateApplyLabel()"> 縦書きモードにする（マス目なし）
-        </label>
-      </div>
-      <div class="modal-section" style="background:#ffffff;border-color:#cbd5e1">
         <div class="modal-sec-title" style="color:#1e293b">1ページの文字配置（A4横・Word保存と共通）</div>
         <div style="display:flex;align-items:center;gap:8px">
           <div style="flex:1">
@@ -12365,9 +12357,11 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
         <div id="tateModalPreview" style="font-size:12px;font-weight:bold;color:#1d4ed8;margin-top:8px"></div>
         <div style="font-size:11px;color:#64748b;margin-top:6px;line-height:1.5">縦書きの間は、横書き用の「横の数」は使いません（横書きの設定は変わりません）。画面の薄い縦線は、Wordで改ページされる位置です。</div>
       </div>
-      <div style="display:flex;gap:8px">
-        <button type="button" onclick="closeTateModal()" style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#334155;font-weight:bold;cursor:pointer">キャンセル</button>
-        <button type="button" id="tateModalApplyBtn" onclick="saveTateModal()" style="flex:1;padding:10px;border:1px solid #1d4ed8;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer">この紙に適用</button>
+      <div aria-hidden="true" style="text-align:center;font-size:20px;font-weight:bold;line-height:1;color:#2563eb">↓</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button type="button" id="tateModalApplyBtn" onclick="saveTateModal(true)" style="padding:11px;border-radius:6px;font-weight:bold;cursor:pointer;border:1px solid #1d4ed8;background:#2563eb;color:#fff">縦書きにして適用</button>
+        <button type="button" id="tateModalOffBtn" onclick="saveTateModal(false)" style="padding:11px;border-radius:6px;font-weight:bold;cursor:pointer;border:1px solid #94a3b8;background:#ffffff;color:#1e293b">横書きを続行</button>
+        <button type="button" onclick="closeTateModal()" style="padding:11px;border-radius:6px;font-weight:bold;cursor:pointer;border:1px solid #cbd5e1;background:#f8fafc;color:#334155">キャンセル</button>
       </div>
     </div>
   </div>
