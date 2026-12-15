@@ -367,7 +367,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
   <div onclick="openNoticeModal(2)" style="flex:1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;color:var(--sidebar-text);cursor:pointer;border-right:1px solid var(--sidebar-border);background:var(--sidebar-bg);transition:background 0.1s ease" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="注意事項2を表示">
     注意事項2
   </div>
-  <div onclick="openTrashModal()" id="sidebarTrashBtn" style="flex:1;display:flex;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:bold;color:var(--sidebar-text);cursor:pointer;background:var(--sidebar-bg);transition:all 0.1s ease" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="ゴミ箱を開く">
+  <div onclick="openTrashModal()" id="sidebarTrashBtn" style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;white-space:nowrap;font-size:11px;font-weight:bold;color:var(--sidebar-text);cursor:pointer;background:var(--sidebar-bg);transition:all 0.1s ease" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="ゴミ箱を開く">
     ゴミ箱<span id="sidebarTrashCount"></span>
   </div>
 </div>
@@ -9295,10 +9295,10 @@ function updateTrashCount(){
     let count = d.trash.length;
     let badge = document.getElementById('sidebarTrashCount');
     if(badge){
-        badge.textContent = count > 0 ? `(${count})` : '';
+        badge.textContent = count > 0 ? String(count) : '';
         badge.style.color = count > 0 ? '#dc2626' : '#94a3b8';
         badge.style.fontSize = '10px';
-        badge.style.marginLeft = '2px';
+        badge.style.marginLeft = '0';
         badge.style.fontWeight = 'bold';
     }
 }
