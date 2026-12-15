@@ -24,6 +24,33 @@ export let cloudSyncTimeout = null;
 export let lastSyncTimestamp = null;
 export let pendingConflictData = null;
 
+// 「閉じた（未解決のまま）」競合の目印。同じクラウド版に対しては、タブ復帰や自動保存のたびに
+// 画面を出し直さない。クラウド側が更新された・再読み込みした・手動で読み込んだ場合は再び出る。
+// ※ 同期の基準時刻は動かさない（動かすとローカルが新しい扱いになり、クラウドを勝手に上書きするため）
+let dismissedConflictKey = null;
+
+function conflictKeyOf(cloudRecord) {
+    if (!cloudRecord) return null;
+    const ts = cloudRecord.updated_at || (cloudRecord.data && cloudRecord.data.timestamp) || '';
+    return String(ts);
+}
+
+// 競合になった理由を後から調べられるようにコンソールへ残す（動作には影響しない）
+function logConflict(where, comp, localData, cloudRecord) {
+    try {
+        console.info('[sync] conflict', {
+            where,
+            status: comp && comp.status,
+            reason: comp && comp.reason,
+            local_updatedAt: localData && localData.updatedAt,
+            cloud_updated_at: cloudRecord && cloudRecord.updated_at,
+            base_cloud_sync_time: localStorage.getItem('n_base_cloud_sync_time'),
+            local_device: getDeviceId(),
+            cloud_device: cloudRecord && cloudRecord.data && cloudRecord.data.deviceId
+        });
+    } catch (_) {}
+}
+
 export function formatSyncDate(dateVal) {
     if (!dateVal) return '-';
     const date = new Date(dateVal);
@@ -150,6 +177,7 @@ export async function pushToCloud(isForce = false) {
                 if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
                     const comp = compareLocalAndCloud(d, remoteRecord);
                     if (comp.status === 'conflict' || comp.status === 'cloud_newer') {
+                        logConflict('push', comp, d, remoteRecord);
                         setSyncStatusBadge('conflict', '他端末で新しい更新が見つかりました');
                         saveSafetySnapshot('conflict_local_state');
                         openConflictModal(d, remoteRecord);
@@ -273,9 +301,10 @@ export async function pullFromCloud(isManual = false) {
 
         if (comp.status === 'conflict') {
             // 競合状態（複数端末で同時期に変更あり）
+            logConflict('pull', comp, d, data);
             saveSafetySnapshot('conflict_local_state');
             setSyncStatusBadge('conflict', '競合を検出しました');
-            openConflictModal(d, data);
+            openConflictModal(d, data, isManual);
         }
     } catch (err) {
         console.error('Supabase pull exception:', err);
@@ -325,6 +354,7 @@ export function applyCloudDataToLocal(record) {
  */
 export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
     if (!cloudRecord || !cloudRecord.data) return;
+    dismissedConflictKey = null;
 
     if (mode === 'merge_both') {
         // 両方を安全に保持して統合
@@ -342,13 +372,13 @@ export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
         saveSafetySnapshot('merged_both_result');
         await pushToCloud(true);
         if (typeof window.r === 'function') window.r();
-        closeConflictModal();
+        closeConflictModal(false);
         alert('両方の原稿データを統合しました！\n左側の原稿一覧の「📁 クラウド競合データ」から確認できます。');
     } else if (mode === 'keep_local') {
         // ローカル優先
         saveSafetySnapshot('cloud_overridden_by_local', cloudRecord.data.d);
         await pushToCloud(true);
-        closeConflictModal();
+        closeConflictModal(false);
         alert('ローカルの原稿データを優先してクラウドを更新しました。\n（クラウド版は安全バックアップに保管されました）');
     } else if (mode === 'keep_cloud') {
         // クラウド優先
@@ -358,7 +388,7 @@ export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
         localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
         lastSyncTimestamp = new Date(cloudRecord.updated_at || Date.now());
         setSyncStatusBadge('synced', null, lastSyncTimestamp);
-        closeConflictModal();
+        closeConflictModal(false);
         alert('クラウドの原稿データを復元しました。\n（直前のローカル原稿は安全バックアップに保管されました）');
     }
 }
@@ -381,10 +411,15 @@ export async function manualPullFromCloud() {
 /**
  * 競合モーダルの開閉と表示
  */
-export function openConflictModal(localData, cloudRecord) {
+export function openConflictModal(localData, cloudRecord, force = false) {
     pendingConflictData = cloudRecord;
     const modal = document.getElementById('conflictModal');
     if (!modal) return;
+
+    // 同じクラウド版の競合を、すでに閉じている場合は自動では出し直さない（バッジの警告表示は残る）
+    if (force !== true && dismissedConflictKey !== null && dismissedConflictKey === conflictKeyOf(cloudRecord)) {
+        return;
+    }
 
     const localStats = getManuscriptStats(localData);
     const cloudStats = getManuscriptStats(cloudRecord.data ? cloudRecord.data.d : null);
@@ -410,8 +445,12 @@ export function openConflictModal(localData, cloudRecord) {
     modal.style.display = 'flex';
 }
 
-export function closeConflictModal() {
+export function closeConflictModal(markDismissed = true) {
     const modal = document.getElementById('conflictModal');
+    // ✕・背景タップで閉じたときだけ「未解決のまま閉じた」と記録する（解決ボタン経由は false）
+    if (markDismissed !== false && modal && modal.style.display !== 'none' && pendingConflictData) {
+        dismissedConflictKey = conflictKeyOf(pendingConflictData);
+    }
     if (modal) modal.style.display = 'none';
 }
 
