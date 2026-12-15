@@ -9,10 +9,10 @@ export function updateTrashCount() {
     let count = d.trash.length;
     let badge = document.getElementById('sidebarTrashCount');
     if (badge) {
-        badge.textContent = count > 0 ? `(${count})` : '';
+        badge.textContent = count > 0 ? String(count) : '';
         badge.style.color = count > 0 ? '#dc2626' : '#94a3b8';
         badge.style.fontSize = '10px';
-        badge.style.marginLeft = '2px';
+        badge.style.marginLeft = '0';
         badge.style.fontWeight = 'bold';
     }
 }
