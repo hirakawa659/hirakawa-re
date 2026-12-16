@@ -97,9 +97,12 @@
     cache = json;
     const mine = ++seq;
     const run = conn => put(conn, json);
-    let p;
-    try { p = db ? run(db) : open().then(run); }
-    catch (_) { db = null; p = open().then(run); }  // 接続が切れていたら開き直す
+    // 接続が無効になっていた場合（InvalidStateError）は、接続を捨てて1回だけ開き直す。
+    // transaction() の例外は put() の Promise 内で起きるため、同期の try/catch では捕まえられない
+    let p = (db ? run(db) : open().then(run)).catch(err => {
+      if (err && err.name === 'InvalidStateError') { db = null; return open().then(run); }
+      throw err;
+    });
     last = p.then(ok => {
       if (!ok) return;
       savedSeq = Math.max(savedSeq, mine);
