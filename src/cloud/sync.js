@@ -165,8 +165,12 @@ function pushFailureMessage(res) {
     if (res && res.reason === 'conflict_detected') {
         return '他の端末で新しい更新があるため保存を中止しました。';
     }
-    const detail = res && res.error && res.error.message ? '\n' + res.error.message : '';
-    return 'クラウドへの保存に失敗しました。ローカルのデータは残っています。' + detail;
+    const msg = res && res.error && res.error.message ? String(res.error.message) : '';
+    // 機内モードや圏外のときにブラウザが返す定型の失敗メッセージ
+    if (/load failed|failed to fetch|networkerror|network request failed/i.test(msg)) {
+        return 'ネットワークに接続できないため、クラウドへ保存できませんでした。ローカルのデータは残っています。通信が回復してからもう一度お試しください。';
+    }
+    return 'クラウドへの保存に失敗しました。ローカルのデータは残っています。' + (msg ? '\n' + msg : '');
 }
 
 /**
@@ -442,7 +446,19 @@ export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
         await resolveConflictInner(mode, cloudRecord);
     } catch (err) {
         console.error('resolveConflict failed:', err);
-        alert('競合の解決中にエラーが発生しました：' + (err && err.message ? err.message : err));
+        // 原因調査用：エラーの呼び出し履歴（先頭の数行）を残す。無限再帰ならここに同じ関数名が並ぶ
+        let stackTop = '';
+        try {
+            stackTop = err && err.stack ? String(err.stack).split('\n').slice(0, 8).join('\n') : '';
+            localStorage.setItem('n_last_conflict_error', JSON.stringify({
+                time: new Date().toISOString(),
+                mode: mode,
+                message: err && err.message ? String(err.message) : String(err),
+                stack: err && err.stack ? String(err.stack).slice(0, 4000) : ''
+            }));
+        } catch (_) {}
+        alert('競合の解決中にエラーが発生しました：' + (err && err.message ? err.message : err) +
+              (stackTop ? '\n\n【調査用】\n' + stackTop : ''));
     } finally {
         resolvingConflict = false;
     }
