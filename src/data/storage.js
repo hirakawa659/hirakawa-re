@@ -173,7 +173,10 @@ export function redoHistory() {
 // IDによるアイテム検索
 export function g(id, list = null) {
     if (!id) return null;
-    if (!list || !Array.isArray(list) || list.length === 0) {
+    // 「リスト未指定」のときだけ全体のデータの先頭から探す。
+    // 空の配列（中身のないフォルダの children など）で全体に戻ると、同じ場所を永遠に探し直して
+    // 「Maximum call stack size exceeded」になるため、空配列は空のまま扱う。
+    if (list === null || list === undefined) {
         let globalData = getGlobalData();
         if (globalData && Array.isArray(globalData.r)) list = globalData.r;
     }
@@ -190,7 +193,10 @@ export function g(id, list = null) {
 
 // 全アイテム走査
 export function walkAllItems(fn, list = null) {
-    if (!list || !Array.isArray(list) || list.length === 0) {
+    // 「リスト未指定」のときだけ全体のデータの先頭から探す。
+    // 空の配列（中身のないフォルダの children など）で全体に戻ると、同じ場所を永遠に探し直して
+    // 「Maximum call stack size exceeded」になるため、空配列は空のまま扱う。
+    if (list === null || list === undefined) {
         let globalData = getGlobalData();
         if (globalData && Array.isArray(globalData.r)) list = globalData.r;
     }
