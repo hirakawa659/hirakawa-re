@@ -27,7 +27,7 @@ hirakawa-separated/
 - **サンドボックス隔離**: プレビューでの操作が本番のユーザー設定や原稿データを上書きしない構造
 
 ### 3. 03-external（外部）
-- **Supabase インフラ**: `user_stories` / `user_settings` テーブル定義、RLS（Row Level Security）ポリシー
+- **Supabase インフラ**: `user_novels` テーブル定義（現行: `hirakawa-separated/03-external/supabase-user_novels.sql`。`supabase-schema.sql` は旧版）、RLS（Row Level Security）ポリシー
 - **外部依存**: jsDelivr CDN、Google / OS システムフォント
 
 ---
