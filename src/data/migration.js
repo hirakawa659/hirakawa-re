@@ -1,7 +1,7 @@
 /**
  * データマイグレーション・ツリー階層修復・並び替えコンテキスト
  */
-import { d, s, walkAllItems } from './storage.js';
+import { d, s, walkAllItems, setGlobalData } from './storage.js';
 
 export function findItemContext(itemId, list = (d ? d.r : []), parent = null) {
     if (!list || !Array.isArray(list)) return null;
@@ -91,7 +91,8 @@ export function reorderRootItem(sourceId, position) {
 
 export function repairAndMigrateData() {
     if (!d || !Array.isArray(d.r)) {
-        d = { r: [], trash: [] };
+        // インポートした d には再代入できないため setGlobalData 経由で差し替える
+        setGlobalData({ r: [], trash: [] });
     }
     if (!d.trash || !Array.isArray(d.trash)) {
         d.trash = [];
