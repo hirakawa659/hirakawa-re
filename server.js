@@ -26,7 +26,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/src', express.static(path.join(__dirname, 'src'), { index: false, dotfiles: 'deny' }));
 // attached_assets（開発用のスクリーンショット等）はサイトから使われていないため、公開しない
 
-const ROOT_FILES = ['icon.svg', 'apple-icon.png', 'icon-dark-32x32.png', 'icon-light-32x32.png'];
+const ROOT_FILES = ['icon.svg', 'apple-icon.png', 'icon-dark-32x32.png', 'icon-light-32x32.png',
+  'apple-touch-icon.png', 'apple-touch-icon-152x152.png', 'apple-touch-icon-167x167.png',
+  'favicon-32x32.png', 'icon-maskable-512.png'];
 for (const name of ROOT_FILES) {
   app.get('/' + name, (req, res, next) => {
     res.sendFile(path.join(__dirname, name), (err) => { if (err) next(); });

@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node -e \"console.log('Build complete')\"",
-    "lint": "node -e \"console.log('Lint ok')\""
+    "build": "node scripts/check.mjs",
+    "lint": "node scripts/check.mjs"
   },
   "dependencies": {
     "express": "^4.22.2"
