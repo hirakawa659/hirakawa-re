@@ -156,6 +156,20 @@ export function scheduleCloudSync() {
 }
 
 /**
+ * pushToCloud() の失敗結果からユーザー向けメッセージを作る
+ */
+function pushFailureMessage(res) {
+    if (res && res.reason === 'not_logged_in') {
+        return 'クラウドに保存できませんでした：ログインしていません。';
+    }
+    if (res && res.reason === 'conflict_detected') {
+        return '他の端末で新しい更新があるため保存を中止しました。';
+    }
+    const detail = res && res.error && res.error.message ? '\n' + res.error.message : '';
+    return 'クラウドへの保存に失敗しました。ローカルのデータは残っています。' + detail;
+}
+
+/**
  * クラウドへの保存
  * @param {boolean} isForce 強制上書きフラグ（競合解決時や手動保存時）
  */
@@ -282,8 +296,12 @@ export async function pullFromCloud(isManual = false) {
                     '（古いクラウドデータでローカルを上書きすることは防止されました）'
                 );
                 if (proceed) {
-                    await pushToCloud(true);
-                    alert('ローカルの最新原稿をクラウドに保存しました。');
+                    const res = await pushToCloud(true);
+                    if (res && res.success) {
+                        alert('ローカルの最新原稿をクラウドに保存しました。');
+                    } else {
+                        alert(pushFailureMessage(res));
+                    }
                 }
             } else {
                 // 自動同期時：ローカルの最新状態をクラウドへ安全にプッシュ
@@ -376,14 +394,26 @@ async function resolveConflictInner(mode, cloudRecord) {
         d.r.unshift(conflictFolder);
         s();
         saveSafetySnapshot('merged_both_result');
-        await pushToCloud(true);
+        const pushRes = await pushToCloud(true);
         if (typeof window.r === 'function') window.r();
         closeConflictModal(false);
-        alert('両方の原稿データを統合しました！\n左側の原稿一覧の「📁 クラウド競合データ」から確認できます。');
+        if (pushRes && pushRes.success) {
+            alert('両方の原稿データを統合しました！\n左側の原稿一覧の「📁 クラウド競合データ」から確認できます。');
+        } else {
+            // ローカルへの統合は完了済み。二重に統合しないよう画面は閉じ、再保存を案内する
+            alert('両方の原稿データをこの端末上で統合しましたが、クラウドへの保存に失敗しました。\n' +
+                '（' + pushFailureMessage(pushRes) + '）\n' +
+                '通信状況を確認してから「今すぐクラウドへ保存」を押してください。');
+        }
     } else if (mode === 'keep_local') {
         // ローカル優先
         saveSafetySnapshot('cloud_overridden_by_local', cloudRecord.data.d);
-        await pushToCloud(true);
+        const keepRes = await pushToCloud(true);
+        if (!keepRes || !keepRes.success) {
+            // 失敗時は画面を閉じず、そのままやり直せるようにする
+            alert(pushFailureMessage(keepRes) + '\n競合画面は開いたままです。通信状況を確認してもう一度お試しください。');
+            return;
+        }
         closeConflictModal(false);
         alert('ローカルの原稿データを優先してクラウドを更新しました。\n（クラウド版は安全バックアップに保管されました）');
     } else if (mode === 'keep_cloud') {
@@ -421,9 +451,17 @@ export async function resolveConflict(mode, cloudRecord = pendingConflictData) {
 export async function manualPushToCloud() {
     const btn = document.getElementById('syncPushBtn');
     if (btn) { btn.disabled = true; btn.textContent = '保存中...'; }
-    await pushToCloud(true);
-    if (btn) { btn.disabled = false; btn.innerHTML = '<span>今すぐクラウドへ保存（上書き）</span>'; }
-    alert('クラウドに最新データを安全に保存しました。');
+    let res;
+    try {
+        res = await pushToCloud(true);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<span>今すぐクラウドへ保存（上書き）</span>'; }
+    }
+    if (res && res.success) {
+        alert('クラウドに最新データを安全に保存しました。');
+    } else {
+        alert(pushFailureMessage(res));
+    }
 }
 
 export async function manualPullFromCloud() {
