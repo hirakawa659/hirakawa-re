@@ -31,28 +31,34 @@ ALTER TABLE public.user_settings ENABLE ROW LEVEL SECURITY;
 
 -- 5. RLS ポリシー設定 (ユーザー自身のデータのみ読み書き可能)
 -- user_stories
+DROP POLICY IF EXISTS "Users can read own stories" ON public.user_stories;
 CREATE POLICY "Users can read own stories" 
     ON public.user_stories FOR SELECT 
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert own stories" ON public.user_stories;
 CREATE POLICY "Users can insert own stories" 
     ON public.user_stories FOR INSERT 
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update own stories" ON public.user_stories;
 CREATE POLICY "Users can update own stories" 
     ON public.user_stories FOR UPDATE 
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete own stories" ON public.user_stories;
 CREATE POLICY "Users can delete own stories" 
     ON public.user_stories FOR DELETE 
     USING (auth.uid() = user_id);
 
 -- user_settings
+DROP POLICY IF EXISTS "Users can read own settings" ON public.user_settings;
 CREATE POLICY "Users can read own settings" 
     ON public.user_settings FOR SELECT 
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert or update own settings" ON public.user_settings;
 CREATE POLICY "Users can insert or update own settings" 
     ON public.user_settings FOR ALL 
     USING (auth.uid() = user_id)
