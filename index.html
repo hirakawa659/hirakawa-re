@@ -320,13 +320,15 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <button id="tool_revision" type="button" onclick="openRevisionModal()" title="修正履歴（コードが変わるたびに番号が増えます）" style="background:transparent;border:none;color:#be123c;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 6px;text-align:center;white-space:nowrap;flex-shrink:0;cursor:pointer">修正<br><span id="toolRevisionNum">#0</span></button>
 <select id="l" onchange="updateColsDisplay();z()" style="display:none"></select>
 </div>
-<div id="repBar" style="display:none;position:fixed;top:calc(var(--mbh,26px) + 50px);left:0;right:0;background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 12px;gap:8px;align-items:center;z-index:998;box-sizing:border-box">
+<div id="repBar" style="display:none;position:fixed;top:calc(var(--mbh,26px) + 50px);left:0;right:0;background:#fffbeb;border-bottom:1px solid #fde68a;padding:6px 12px;gap:6px 8px;align-items:center;flex-wrap:wrap;z-index:998;box-sizing:border-box">
 <span id="repTarget" title="" style="font-size:11px;font-weight:bold;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;border-radius:10px;padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw;flex-shrink:1;min-width:0">対象: -</span>
-<input id="rFrom" placeholder="検索文字" style="padding:5px 8px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:120px;outline:none;background:#fff">
-<span style="color:#d97706;font-size:12px;font-weight:bold">➔</span>
-<input id="rTo" placeholder="置換文字" style="padding:5px 8px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:120px;outline:none;background:#fff">
+<span style="display:inline-flex;align-items:center;gap:3px;flex-shrink:0"><span style="font-size:12px;font-weight:bold;color:#92400e">①</span><input id="rFrom" placeholder="検索文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"><span style="color:#d97706;font-size:12px;font-weight:bold">➔</span><input id="rTo" placeholder="置換文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"></span>
+<span style="display:inline-flex;align-items:center;gap:3px;flex-shrink:0"><span style="font-size:12px;font-weight:bold;color:#92400e">②</span><input id="rFrom2" placeholder="検索文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"><span style="color:#d97706;font-size:12px;font-weight:bold">➔</span><input id="rTo2" placeholder="置換文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"></span>
+<span style="display:inline-flex;align-items:center;gap:3px;flex-shrink:0"><span style="font-size:12px;font-weight:bold;color:#92400e">③</span><input id="rFrom3" placeholder="検索文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"><span style="color:#d97706;font-size:12px;font-weight:bold">➔</span><input id="rTo3" placeholder="置換文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"></span>
+<span style="display:inline-flex;align-items:center;gap:3px;flex-shrink:0"><span style="font-size:12px;font-weight:bold;color:#92400e">④</span><input id="rFrom4" placeholder="検索文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"><span style="color:#d97706;font-size:12px;font-weight:bold">➔</span><input id="rTo4" placeholder="置換文字" style="padding:4px 6px;border:1px solid #d97706;border-radius:4px;font-size:12px;width:84px;outline:none;background:#fff"></span>
 <button onclick="doRep(true)" style="background:#eab308;border:1px solid #ca8a04;color:#fff;padding:5px 10px;font-size:12px">一括置換</button>
-<span style="font-size:11px;color:#991b1b;margin-left:8px;line-height:1.2">思わぬ変換にご注意。<br>例えば カルト→宗教とすると、デカルト→デ宗教 になります。</span>
+<span style="font-size:10px;color:#92400e;line-height:1.2">①→②→③→④ の番号順に置換<br>（検索文字が空の組は無視）</span>
+<span style="font-size:11px;color:#991b1b;margin-left:4px;line-height:1.2">思わぬ変換にご注意。<br>例えば カルト→宗教とすると、デカルト→デ宗教 になります。</span>
 <span id="repMsg" style="font-size:12px;color:#92400e;margin-left:4px;font-weight:bold"></span>
 <button onclick="tgRep()" style="margin-left:auto;background:none;border:none;font-size:16px;cursor:pointer;color:#92400e;padding:0 6px">✕</button>
 </div>
@@ -895,6 +897,7 @@ const APP_REVISIONS = [
     { n: 49, date: '2026-12-13', text: '修正：端末一覧の更新ボタンが未ログイン時・通信不可時に無反応に見える問題を修正（常に「確認中」表示と確認時刻を出す／ログイン画面へのボタン／10秒タイムアウト／例外時も更新中のまま固まらない）' },
     { n: 50, date: '2026-12-13', text: '修正：端末一覧で、ログイン中なのに「ログインしていません」と出る問題に対応（currentUserが空でもSupabaseのセッションを直接確認して拾い直す／確認結果を表示）' },
     { n: 51, date: '2026-12-15', text: '機能追加：原稿の保存先をIndexedDBに変更し、localStorageに残る移行前の控えを消すボタンを追加。修正：圏外で書いた分が送られないままになるため、通信が戻った時・画面に戻った時に同期し直す' },
+    { n: 52, date: '2026-12-17', text: '機能追加：開フォルダ内置換を①〜④の4組に拡張。番号順（①→②→③→④）に続けて置換する（検索文字が空の組は無視）。バーが折り返して高さが変わるため、本文の位置をバーの実際の高さに合わせるよう変更' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -5152,13 +5155,35 @@ function tgRep(){
     const isHidden=(rb.style.display==='none'||!rb.style.display);
     rb.style.display=isHidden?'flex':'none';
     const b=document.getElementById('b');
-    b.style.top=isHidden?'calc(var(--mbh,26px) + 92px)':'calc(var(--mbh,26px) + 50px)';
-    b.style.height=isHidden?'calc(100% - var(--mbh,26px) - 92px)':'calc(100% - var(--mbh,26px) - 50px)';
+    if(isHidden){
+        repBarFit();
+    }else{
+        b.style.top='calc(var(--mbh,26px) + 50px)';
+        b.style.height='calc(100% - var(--mbh,26px) - 50px)';
+    }
     if(isHidden){
         document.getElementById('rFrom').focus();
         document.getElementById('repMsg').textContent='';
     }
 }
+// 置換バーは①〜④が折り返して高さが変わるため、実際の高さに合わせて本文の位置を決める
+function repBarFit(){
+    const rb=document.getElementById('repBar');
+    const b=document.getElementById('b');
+    if(!rb||!b||rb.style.display==='none'||!rb.offsetHeight) return;
+    const h=50+rb.offsetHeight;
+    b.style.top='calc(var(--mbh,26px) + '+h+'px)';
+    b.style.height='calc(100% - var(--mbh,26px) - '+h+'px)';
+}
+(function(){
+    try{
+        const rb=document.getElementById('repBar');
+        if(rb && typeof ResizeObserver!=='undefined'){
+            new ResizeObserver(repBarFit).observe(rb);
+        }
+        window.addEventListener('resize', repBarFit);
+    }catch(_){}
+})();
 function positionDetectMenu(){
     const menu = document.getElementById('detectMenuDropdown');
     const btn = document.getElementById('detectBtn');
@@ -6144,10 +6169,17 @@ function clearFolderSearchHighlightsInEditor(){
 }
 
 function doRep(isAll){
-    const fVal=document.getElementById('rFrom').value;
-    const tVal=document.getElementById('rTo').value;
     const msg=document.getElementById('repMsg');
-    if(!fVal){
+    // ①〜④の組を番号順に集める（検索文字が空の組は無視）
+    const NUMS=['①','②','③','④'];
+    const pairs=[];
+    [['rFrom','rTo'],['rFrom2','rTo2'],['rFrom3','rTo3'],['rFrom4','rTo4']].forEach((ids,i)=>{
+        const fEl=document.getElementById(ids[0]), tEl=document.getElementById(ids[1]);
+        const fv=fEl?fEl.value:'';
+        if(!fv) return;
+        pairs.push({no:i, tVal:(tEl?tEl.value:''), re:new RegExp(fv.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g')});
+    });
+    if(pairs.length===0){
         msg.textContent='検索文字を入力してください';
         return;
     }
@@ -6157,7 +6189,22 @@ function doRep(isAll){
     
     let totalCount = 0;
     let changedFiles = 0;
-    const escaped = fVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const perPair=[0,0,0,0];
+    
+    // 1行分の文字列に①→②→③→④の順で置換を適用（前の置換結果が次の検索対象になる）
+    function applyPairs(txt){
+        let count=0;
+        pairs.forEach(p=>{
+            p.re.lastIndex=0;
+            const m=txt.match(p.re);
+            if(m && m.length>0){
+                count+=m.length;
+                perPair[p.no]+=m.length;
+                txt=txt.replace(p.re, p.tVal);
+            }
+        });
+        return {text:txt, count:count};
+    }
     
     let targetFiles = getFolderScopeFiles();
     if(targetFiles.length === 0 && f){
@@ -6175,12 +6222,10 @@ function doRep(isAll){
             }
             let fileRepCount = 0;
             for(let d of divs){
-                let txt = d.innerText;
-                let matches = txt.match(new RegExp(escaped, 'g'));
-                if(matches && matches.length > 0){
-                    fileRepCount += matches.length;
-                    let newText = txt.replace(new RegExp(escaped, 'g'), tVal);
-                    d.innerHTML = newText ? newText : '<br>';
+                const res = applyPairs(d.innerText);
+                if(res.count > 0){
+                    fileRepCount += res.count;
+                    d.innerHTML = res.text ? res.text : '<br>';
                 }
             }
             if(fileRepCount > 0){
@@ -6197,21 +6242,17 @@ function doRep(isAll){
             
             if(divs.length > 0){
                 divs.forEach(d => {
-                    let txt = d.innerText;
-                    let matches = txt.match(new RegExp(escaped, 'g'));
-                    if(matches && matches.length > 0){
-                        fileRepCount += matches.length;
-                        let newText = txt.replace(new RegExp(escaped, 'g'), tVal);
-                        d.innerHTML = newText ? newText : '<br>';
+                    const res = applyPairs(d.innerText);
+                    if(res.count > 0){
+                        fileRepCount += res.count;
+                        d.innerHTML = res.text ? res.text : '<br>';
                     }
                 });
             } else {
-                let txt = wrapper.innerText;
-                let matches = txt.match(new RegExp(escaped, 'g'));
-                if(matches && matches.length > 0){
-                    fileRepCount += matches.length;
-                    let newText = txt.replace(new RegExp(escaped, 'g'), tVal);
-                    wrapper.innerHTML = newText ? `<div>${newText}</div>` : '<div><br></div>';
+                const res = applyPairs(wrapper.innerText);
+                if(res.count > 0){
+                    fileRepCount += res.count;
+                    wrapper.innerHTML = res.text ? `<div>${res.text}</div>` : '<div><br></div>';
                 }
             }
             
@@ -6230,10 +6271,14 @@ function doRep(isAll){
         if(currentViewMode === 'shelf' && typeof renderShelfView === 'function'){
             renderShelfView();
         }
+        let detail = '';
+        if(pairs.length > 1){
+            detail = '（' + pairs.map(p => NUMS[p.no] + perPair[p.no]).join(' ') + '）';
+        }
         if(changedFiles > 1){
-            msg.textContent = `${changedFiles}枚中、計${totalCount}件置換しました`;
+            msg.textContent = `${changedFiles}枚中、計${totalCount}件置換しました${detail}`;
         } else {
-            msg.textContent = `${totalCount}件置換しました`;
+            msg.textContent = `${totalCount}件置換しました${detail}`;
         }
     } else {
         msg.textContent = '見つかりませんでした';
