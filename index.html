@@ -1180,9 +1180,9 @@ function showShelfView(folderId){
         currentShelfFolderId = folderId;
         pId = folderId;
     }
-    s();
+    try{ s(); }catch(err){ console.error('showShelfView: s() failed', err); }   // 保存側で例外が出ても、棚への切替は止めない
     currentViewMode = 'shelf';
-    localStorage.setItem('n_view_mode','shelf');
+    try{ localStorage.setItem('n_view_mode','shelf'); }catch(_){}
     const shelf = document.getElementById('shelfView');
     const editorV = document.getElementById('editorView');
     const shelfBtn = document.getElementById('tool_shelf');
@@ -1238,7 +1238,7 @@ function openShelfFolder(id){
 }
 
 function openStoryFromShelf(id){
-    s();
+    try{ s(); }catch(err){ console.error('openStoryFromShelf: s() failed', err); }
     o(id);
     showEditorView();
     r();
@@ -9179,7 +9179,8 @@ function isEditorFocused(){
 window.addEventListener('resize',()=>{
     if(!isEditorFocused()) zShiftIgnoreUntil = Math.max(zShiftIgnoreUntil, Date.now() + 600);
     // 入力中(キーボード表示中)はブラウザのカーソル追従スクロールを優先し、位置を奪い返さない
-    const willRestore = (document.visibilityState === 'visible' && !isUserTouchingOrWheeling && !isEditorFocused() && lastStableUserScrollTop > 0);
+    // メモ専用モードでは、画面タップに伴う resize で保存位置へ引き戻さない（上へ飛ぶ原因の疑い）
+    const willRestore = (!window.__memoMode && document.visibilityState === 'visible' && !isUserTouchingOrWheeling && !isEditorFocused() && lastStableUserScrollTop > 0);
     // この後すぐ下でrestoreAppScroll()も呼ぶ場合、scheduleZ()経由で走るz()が
     // 独自ジャンプで競合しないよう、先に同期的にフラグを立てておく
     if(willRestore) isRestoringAppScroll = true;
@@ -9192,7 +9193,7 @@ window.addEventListener('resize',()=>{
 
 if(window.visualViewport){
     window.visualViewport.addEventListener('resize', () => {
-        if(document.visibilityState === 'visible' && !isUserTouchingOrWheeling && !isEditorFocused() && lastStableUserScrollTop > 0){
+        if(!window.__memoMode && document.visibilityState === 'visible' && !isUserTouchingOrWheeling && !isEditorFocused() && lastStableUserScrollTop > 0){
             isRestoringAppScroll = true;
             restoreAppScroll();
         }
