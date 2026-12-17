@@ -904,6 +904,8 @@ const APP_REVISIONS = [
     { n: 55, date: '2026-12-18', text: '診断用：アプリを離れて戻ったときに画面が上へ行く件の調査のため、復元ログに「background（離れた瞬間の位置）」「settled（戻って2.5秒後の最終位置）」「no-target（復元先が無く何もしなかった場合）」を追加し、保持件数を30→80に増やした。ログ記録のみでスクロール処理は変更なし' },
     { n: 56, date: '2026-12-18', text: '診断用：復元ログに「skip-touching/skip-token（復元が見送られた理由）」「sync-start/sync-applied（クラウド同期の開始と適用、前後のスクロール位置とf変化）」「scroll-move（200px以上の急なスクロール）」を追加。ログ記録のみで動作は変更なし' },
     { n: 57, date: '2026-12-18', text: '修正：キーボードで入力したままアプリを離れて戻ると、スクロール位置が復元されず上へ行ったままになる件。キー入力で立つ「ユーザー操作中」フラグ(isUserTouchingOrWheeling)がタッチ終了を待つ作りで、キー入力のあとは下りず、復元が毎回見送られていた（復元ログ skip-touching）。離れる時・戻る時にフラグを必ず解除するよう変更' },
+    { n: 58, date: '2026-12-18', text: '調整：入力ログの記録を、読み込みのたびにOFFへ戻すよう変更（以前はON状態を保存していたため、長い原稿で起動直後から編集欄全体の監視が動いていた）。起動後に数秒でページが落ちる件の切り分けも兼ねる' },
+    { n: 59, date: '2026-12-18', text: '診断用：起動後に落ちる件の調査のため「起動ログ」を追加（入力ログのモーダル先頭に表示）。画面が落ちても残るようlocalStorageに記録：前回が正常終了しなかったか／起動から何秒まで生きていたか／起動3秒後の行数・HTML長／起動種別／Service Workerの切り替え／JSエラー。入力内容は記録しない。動作は変更なし' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -13042,6 +13044,63 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 })();
 </script>
 <script>
+// ===== 起動ログ（クラッシュ診断用・表示専用）=====
+// 画面が落ちると画面上のログは消えるため、localStorage に残して次の起動で読めるようにする。
+// ・前回が「正常終了せず」（フォアグラウンドのまま pagehide/hidden を通らずに消えた）だったか
+// ・起動から何秒まで生きていたか（2秒ごとの生存確認）
+// ・起動の種類（通常/再読込/戻る）と、Service Worker の更新（controllerchange）の有無
+// ・エラー（error / unhandledrejection）
+// を記録する。入力ログのモーダル先頭に表示する。入力内容は記録しない。
+(function(){
+try{
+    const LOG = 'n_boot_log', ST = 'n_boot_state';
+    const rd = (k, def) => { try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; }catch(_){ return def; } };
+    const wr = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(_){} };
+    const add = (m) => { const a = rd(LOG, []); a.push({ t: new Date().toISOString(), m: String(m).slice(0, 300) }); wr(LOG, a.slice(-60)); };
+    const bootAt = Date.now();
+    const prev = rd(ST, null);
+    let navType = '?';
+    try{ const n = performance.getEntriesByType('navigation')[0]; if(n) navType = n.type; }catch(_){}
+    if(prev && prev.clean === false){
+        add('★前回は正常終了せず（フォアグラウンドのまま消えた）。起動から最後の生存確認まで ' + Math.round((prev.lastBeat - prev.bootAt) / 1000) + '秒 / 前回の起動種別=' + prev.nav + ' / ' + (prev.lines != null ? ('行数=' + prev.lines + ' 文字数=' + prev.chars) : '行数未取得（編集欄の準備前に消えた）'));
+    }
+    const st = { bootAt: bootAt, lastBeat: bootAt, clean: false, nav: navType, lines: null, chars: null };
+    const save = () => wr(ST, st);
+    save();
+    add('起動 nav=' + navType + ' sw=' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'あり' : 'なし') + ' 画面=' + window.innerWidth + 'x' + window.innerHeight);
+    // 2秒ごとの生存確認（最初の2分だけ。以降は30秒ごと）
+    const beat = () => { st.lastBeat = Date.now(); save(); setTimeout(beat, (Date.now() - bootAt) < 120000 ? 2000 : 30000); };
+    setTimeout(beat, 2000);
+    // 起動3秒後に原稿の大きさを控える（メモリ不足との関係を見るため）
+    setTimeout(() => {
+        try{
+            const ed = document.getElementById('e');
+            if(ed){ st.lines = ed.children.length; st.chars = ed.innerHTML.length; save(); add('3秒後 行数=' + st.lines + ' HTML長=' + st.chars); }
+        }catch(_){}
+    }, 3000);
+    // 「正常な離脱」の印：hidden/pagehide を通ったら clean。戻ったら再び未確定に戻す
+    const markClean = () => { st.clean = true; st.lastBeat = Date.now(); save(); };
+    const markLive = () => { st.clean = false; st.lastBeat = Date.now(); save(); };
+    window.addEventListener('pagehide', markClean);
+    document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') markClean(); else markLive(); });
+    window.addEventListener('pageshow', (ev) => { if(ev.persisted){ markLive(); add('bfcacheから復帰'); } });
+    window.addEventListener('error', (ev) => { add('JSエラー: ' + (ev.message || '') + ' @' + (ev.filename || '').split('/').pop() + ':' + (ev.lineno || '')); });
+    window.addEventListener('unhandledrejection', (ev) => { add('未処理のPromise拒否: ' + ((ev.reason && (ev.reason.message || ev.reason)) || '')); });
+    if(navigator.serviceWorker){
+        navigator.serviceWorker.addEventListener('controllerchange', () => add('Service Worker が切り替わった(controllerchange) 起動から' + Math.round((Date.now() - bootAt) / 1000) + '秒'));
+    }
+    window.__bootLogText = function(){
+        const a = rd(LOG, []);
+        const lines = ['=== 起動ログ（クラッシュ診断・最新' + a.length + '件）==='];
+        if(a.length === 0) lines.push('(記録なし)');
+        a.forEach(x => lines.push(x.t.replace('T', ' ').replace('Z', '') + ' ' + x.m));
+        return lines.join('\n');
+    };
+    window.__bootLogClear = function(){ wr(LOG, []); };
+}catch(err){ console.error('起動ログの初期化に失敗:', err); }
+})();
+</script>
+<script>
 // ===== 入力ログ（予測変換が消える件の診断用・追加機能 / 既定OFF・表示専用）=====
 // 記録ON中だけ、IME(compositionstart/update/end)・beforeinput/input・選択範囲の移動・
 // 編集欄(#e)のDOM変更・スクロール・フォーカス・主要な整形関数の呼び出しを、
@@ -13144,6 +13203,7 @@ try{
     const hms = (ms) => { const d = new Date(ms); const p = (n, w) => String(n).padStart(w || 2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '.' + p(d.getMilliseconds(), 3); };
     function formatText(){
         const lines = [];
+        try{ if(window.__bootLogText){ lines.push(window.__bootLogText()); lines.push(''); } }catch(_){}
         lines.push('=== 入力ログ 記録' + (on ? 'ON' : 'OFF') + ' / 全' + log.length + '件（変換中=●）===');
         const marks = log.filter(x => x.kind === '印');
         marks.forEach((m, mi) => {
@@ -13184,8 +13244,8 @@ try{
             '<button id="imeDiagClear" type="button" style="flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;font-weight:bold;cursor:pointer">消去</button>' +
             '<button id="imeDiagCopy" type="button" style="flex:1;padding:8px;border-radius:6px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:bold;cursor:pointer">コピー</button></div></div>';
         document.body.appendChild(ov);
-        ov.querySelector('#imeDiagToggle').addEventListener('click', () => { on ? stop() : start(); try{ localStorage.setItem('n_ime_diag_on', on ? '1' : '0'); }catch(_){} refresh(); });
-        ov.querySelector('#imeDiagClear').addEventListener('click', () => { log.length = 0; refresh(); });
+        ov.querySelector('#imeDiagToggle').addEventListener('click', () => { on ? stop() : start();  refresh(); });
+        ov.querySelector('#imeDiagClear').addEventListener('click', () => { log.length = 0; try{ if(window.__bootLogClear) window.__bootLogClear(); }catch(_){} refresh(); });
         ov.querySelector('#imeDiagCopy').addEventListener('click', () => {
             const text = formatText();
             const fail = () => { const b = document.getElementById('imeDiagBody'); if(b){ const rg = document.createRange(); rg.selectNodeContents(b); const s = window.getSelection(); s.removeAllRanges(); s.addRange(rg); } alert('自動コピーに失敗しました。ログ部分が選択状態なので、そのままコピーしてください。'); };
@@ -13201,7 +13261,8 @@ try{
             refresh();
         }catch(err){ alert('入力ログ表示でエラー: ' + (err && err.message || err)); }
     };
-    try{ if(localStorage.getItem('n_ime_diag_on') === '1') start(); }catch(_){}
+    // 記録は読み込みのたびにOFFへ戻す（編集欄全体を監視するので、長い原稿で起動直後から動かすと重い。必要な時だけONにする）
+    try{ localStorage.removeItem('n_ime_diag_on'); }catch(_){}
 }catch(err){ console.error('入力ログの初期化に失敗:', err); }
 })();
 </script>
