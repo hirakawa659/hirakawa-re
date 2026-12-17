@@ -903,6 +903,7 @@ const APP_REVISIONS = [
     { n: 54, date: '2026-12-17', text: '改善：部分特殊コピーを押しても反応が分かりにくかった件。実行後はalertに頼らず、画面下のバーに緑の「✓ N文字をコピーしました」を出してから閉じる／バーをキーボードの上（visualViewport基準）に出す／選んだ時点の文章も控え、範囲が壊れても失敗しにくくした。機能追加：同じバーに［カット］を追加（プレーンテキストでコピーに成功した時だけ、通常の削除と同じ経路で選択範囲を消す。貼り付けで戻せる）' },
     { n: 55, date: '2026-12-18', text: '診断用：アプリを離れて戻ったときに画面が上へ行く件の調査のため、復元ログに「background（離れた瞬間の位置）」「settled（戻って2.5秒後の最終位置）」「no-target（復元先が無く何もしなかった場合）」を追加し、保持件数を30→80に増やした。ログ記録のみでスクロール処理は変更なし' },
     { n: 56, date: '2026-12-18', text: '診断用：復元ログに「skip-touching/skip-token（復元が見送られた理由）」「sync-start/sync-applied（クラウド同期の開始と適用、前後のスクロール位置とf変化）」「scroll-move（200px以上の急なスクロール）」を追加。ログ記録のみで動作は変更なし' },
+    { n: 57, date: '2026-12-18', text: '修正：キーボードで入力したままアプリを離れて戻ると、スクロール位置が復元されず上へ行ったままになる件。キー入力で立つ「ユーザー操作中」フラグ(isUserTouchingOrWheeling)がタッチ終了を待つ作りで、キー入力のあとは下りず、復元が毎回見送られていた（復元ログ skip-touching）。離れる時・戻る時にフラグを必ず解除するよう変更' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -9265,8 +9266,20 @@ function restoreAppScroll(force = false){
     scheduleFinish(1500);
 }
 
+// 「ユーザー操作中」フラグの解除。キー入力(keydown)で立ったフラグは、タッチ終了(touchend)が来ないと
+// 下りないため、キーボードで入力したまま離れて戻ると立ちっぱなしになり、復元が毎回見送られていた
+// （復元ログの skip-touching）。離れた時点で操作は終わっているので、離れる時・戻る時に必ず下ろす。
+function resetUserInteractionFlags(){
+    try{
+        isUserTouchingOrWheeling = false;
+        userIsActivelyInteracting = false;
+        if(typeof touchScrollTimeout !== 'undefined' && touchScrollTimeout){ clearTimeout(touchScrollTimeout); }
+    }catch(err){}
+}
+
 function handleAppBackground(){
     lastBlurTime = Date.now();
+    resetUserInteractionFlags();
     const mCont = document.querySelector('.m');
     const mVisible = !!(mCont && mCont.clientWidth >= 50 && mCont.clientHeight >= 50);
     logRestoreScrollCall('background', 'scrollTop='+(mCont ? mCont.scrollTop : '-')+' stable='+lastStableUserScrollTop+' visible='+mVisible+' editorFocused='+(document.activeElement === e));
@@ -9286,6 +9299,7 @@ function handleAppBackground(){
 
 function handleAppForeground(){
     lastResumeTime = Date.now();
+    resetUserInteractionFlags();
     restoreAppScroll();
     // 診断用：戻って落ち着いた後の最終位置を記録（表示専用・位置は触らない）
     setTimeout(()=>{
