@@ -24,6 +24,13 @@ export let cloudSyncTimeout = null;
 export let lastSyncTimestamp = null;
 export let pendingConflictData = null;
 
+// 「クラウドと同じ内容だと確認できた時点」の更新日時。ノートを切り替えただけ（本文は未変更）の時に
+// 同期処理を走らせないための目印。本文・構成が変わると d.updatedAt が変わるので、その時だけ再同期する。
+let lastSyncedUpdatedAt = null;
+// 「クラウド保存前」の安全バックアップは全原稿の複製をIndexedDBへ書くため、頻繁には取らない
+let lastPushSnapshotAt = 0;
+const PUSH_SNAPSHOT_MIN_INTERVAL_MS = 10 * 60 * 1000;
+
 // 「閉じた（未解決のまま）」競合の目印。同じクラウド版に対しては、タブ復帰や自動保存のたびに
 // 画面を出し直さない。クラウド側が更新された・再読み込みした・手動で読み込んだ場合は再び出る。
 // ※ 同期の基準時刻は動かさない（動かすとローカルが新しい扱いになり、クラウドを勝手に上書きするため）
@@ -148,6 +155,9 @@ export function compareLocalAndCloud(localData, cloudRecord) {
 
 export function scheduleCloudSync() {
     if (!currentUser) return; // 未ログイン時は同期保留
+    // 前回の同期から原稿の中身が変わっていなければ、同期中表示にも送信にもしない
+    // （ノートを開き直すだけで s() 経由でここが呼ばれ、同期処理が走りすぎていた）
+    if (d && d.updatedAt && d.updatedAt === lastSyncedUpdatedAt) return;
     setSyncStatusBadge('syncing');
     if (cloudSyncTimeout) clearTimeout(cloudSyncTimeout);
     cloudSyncTimeout = setTimeout(async () => {
@@ -201,7 +211,29 @@ export async function pushToCloud(isForce = false) {
 
                 if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
                     const comp = compareLocalAndCloud(d, remoteRecord);
-                    if (comp.status === 'conflict' || comp.status === 'cloud_newer') {
+                    if (comp.status === 'identical') {
+                        // すでにクラウドと同じ内容：送信しない
+                        const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
+                        localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+                        lastSyncedUpdatedAt = d.updatedAt || null;
+                        lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
+                        setSyncStatusBadge('synced', null, lastSyncTimestamp);
+                        return { success: true, skipped: 'identical' };
+                    }
+                    if (comp.status === 'cloud_newer') {
+                        // この端末では未編集で、他の端末だけが更新された状態。競合ではないので
+                        // 画面は出さず、安全バックアップを取ってクラウドの内容を取り込む
+                        // （いま開いているノートはそのまま開いておく）
+                        saveSafetySnapshot('before_cloud_pull');
+                        applyCloudDataToLocal(remoteRecord, f);
+                        const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
+                        localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+                        lastSyncedUpdatedAt = d.updatedAt || null;
+                        lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
+                        setSyncStatusBadge('synced', null, lastSyncTimestamp);
+                        return { success: true, skipped: 'cloud_newer_applied' };
+                    }
+                    if (comp.status === 'conflict') {
                         logConflict('push', comp, d, remoteRecord);
                         setSyncStatusBadge('conflict', '他端末で新しい更新が見つかりました');
                         saveSafetySnapshot('conflict_local_state');
@@ -212,8 +244,12 @@ export async function pushToCloud(isForce = false) {
             }
         }
 
-        // 保存前の安全ローカルスナップショット
-        saveSafetySnapshot('before_cloud_push');
+        // 保存前の安全ローカルスナップショット（毎回ではなく、一定時間に1回まで）
+        if (isForce || Date.now() - lastPushSnapshotAt >= PUSH_SNAPSHOT_MIN_INTERVAL_MS) {
+            lastPushSnapshotAt = Date.now();
+            saveSafetySnapshot('before_cloud_push');
+        }
+        const sentUpdatedAt = d.updatedAt || null;
 
         const l = document.getElementById('l');
         const nowIso = new Date().toISOString();
@@ -242,6 +278,7 @@ export async function pushToCloud(isForce = false) {
         } else {
             lastSyncTimestamp = new Date(nowIso);
             localStorage.setItem('n_base_cloud_sync_time', String(nowMs));
+            lastSyncedUpdatedAt = sentUpdatedAt;
             setSyncStatusBadge('synced', null, lastSyncTimestamp);
             return { success: true };
         }
@@ -285,6 +322,7 @@ export async function pullFromCloud(isManual = false) {
         if (comp.status === 'identical') {
             const cloudMs = new Date(data.updated_at || data.data.timestamp || Date.now()).getTime();
             localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+            lastSyncedUpdatedAt = d.updatedAt || null;
             lastSyncTimestamp = new Date(data.updated_at || Date.now());
             setSyncStatusBadge('synced', null, lastSyncTimestamp);
             if (isManual) alert('ローカルとクラウドの原稿データは完全に最新で一致しています。');
@@ -320,6 +358,7 @@ export async function pullFromCloud(isManual = false) {
             applyCloudDataToLocal(data);
             const cloudMs = new Date(data.updated_at || data.data.timestamp || Date.now()).getTime();
             localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+            lastSyncedUpdatedAt = d.updatedAt || null;
             lastSyncTimestamp = new Date(data.updated_at || Date.now());
             setSyncStatusBadge('synced', null, lastSyncTimestamp);
             if (isManual) {
@@ -345,11 +384,14 @@ export async function pullFromCloud(isManual = false) {
 /**
  * クラウドデータをローカルに適用
  */
-export function applyCloudDataToLocal(record) {
+export function applyCloudDataToLocal(record, keepFileId = null) {
     if (!record || !record.data || !record.data.d) return;
     setGlobalData(record.data.d);
 
-    if (record.data.f && g(record.data.f)) {
+    if (keepFileId && g(keepFileId)) {
+        // いま開いているノートがクラウド側にも存在するなら、そのまま開いておく
+        setCurrentFileId(keepFileId);
+    } else if (record.data.f && g(record.data.f)) {
         setCurrentFileId(record.data.f);
     } else {
         let firstFile = null;
@@ -426,6 +468,7 @@ async function resolveConflictInner(mode, cloudRecord) {
         applyCloudDataToLocal(cloudRecord);
         const cloudMs = new Date(cloudRecord.updated_at || cloudRecord.data.timestamp || Date.now()).getTime();
         localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+        lastSyncedUpdatedAt = d.updatedAt || null;
         lastSyncTimestamp = new Date(cloudRecord.updated_at || Date.now());
         setSyncStatusBadge('synced', null, lastSyncTimestamp);
         closeConflictModal(false);
