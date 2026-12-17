@@ -317,6 +317,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <button id="tool_devices" class="tool-item" onclick="openDeviceModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center" title="同期済み端末の一覧（見覚えのない端末の削除）">📱<br>端末一覧</button>
 <span id="cssVarDiagLabel" style="font-size:9px;line-height:1.2;color:#0f766e;font-family:monospace;white-space:pre;padding:2px 4px;flex-shrink:0" title="--cs/--cols の変化（確定・入力のたびに更新）">cs:-- </span>
 <button id="tool_restore_log" type="button" class="tool-item" onclick="openScrollDebugLogModal()" style="background:transparent;border:none;color:#0f766e;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center;flex-shrink:0;white-space:nowrap" title="スクロール復元ログ（デバッグ用）">復元<br>ログ</button>
+<button id="tool_ime_log" type="button" class="tool-item" onclick="openImeDiagModal()" style="background:transparent;border:none;color:#7c3aed;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 4px;text-align:center;flex-shrink:0;white-space:nowrap" title="入力ログ（予測変換が消える件の診断用）">入力<br>ログ</button>
 <button id="tool_revision" type="button" onclick="openRevisionModal()" title="修正履歴（コードが変わるたびに番号が増えます）" style="background:transparent;border:none;color:#be123c;font-weight:bold;font-size:11px;line-height:1.15;padding:2px 6px;text-align:center;white-space:nowrap;flex-shrink:0;cursor:pointer">修正<br><span id="toolRevisionNum">#0</span></button>
 <select id="l" onchange="updateColsDisplay();z()" style="display:none"></select>
 </div>
@@ -898,6 +899,7 @@ const APP_REVISIONS = [
     { n: 50, date: '2026-12-13', text: '修正：端末一覧で、ログイン中なのに「ログインしていません」と出る問題に対応（currentUserが空でもSupabaseのセッションを直接確認して拾い直す／確認結果を表示）' },
     { n: 51, date: '2026-12-15', text: '機能追加：原稿の保存先をIndexedDBに変更し、localStorageに残る移行前の控えを消すボタンを追加。修正：圏外で書いた分が送られないままになるため、通信が戻った時・画面に戻った時に同期し直す' },
     { n: 52, date: '2026-12-17', text: '機能追加：開フォルダ内置換を①〜④の4組に拡張。番号順（①→②→③→④）に続けて置換する（検索文字が空の組は無視）。バーが折り返して高さが変わるため、本文の位置をバーの実際の高さに合わせるよう変更' },
+    { n: 53, date: '2026-12-17', text: '修正：新しい紙を作った直後、直前に開いていた紙のスクロール位置が新しい紙に引き継がれ、下の方が表示されることがあった件。新規作成時にo()より先にfを新しい紙のIDへ書き換えていたため「別の紙を開いた」と判定されず先頭へ戻す処理が走っていなかった。先に書き換えないよう変更。機能追加：予測変換が消える件の診断用に「入力ログ」ボタンを追加（既定OFF・表示専用。変換中のDOM変更・整形関数の呼び出し・選択範囲の移動などを記録）' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -4691,9 +4693,8 @@ function submitCreateModal(){
         }
         s();
         if(!createModalIsFolder){
-            f=id;
             if(!window.__memoMode) initialNewPaperSpacingFileId=id;
-            o(f);
+            o(id);
             if(currentViewMode==='shelf'){
                 showEditorView();
             }
@@ -7515,7 +7516,7 @@ function applyToolOrder(orderList){
         }
     });
     // 右詰めグループ（並べ替え対象外）。左から：保存容量／同期／端末一覧／cs表示／復元ログ／修正
-    ['storageUsageLabel','tool_sync','tool_devices','cssVarDiagLabel','tool_restore_log','tool_revision'].forEach(id=>{
+    ['storageUsageLabel','tool_sync','tool_devices','cssVarDiagLabel','tool_restore_log','tool_ime_log','tool_revision'].forEach(id=>{
         const el=document.getElementById(id);
         if(el) header.appendChild(el);
     });
@@ -12873,6 +12874,170 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
         build();
     }
     ['colsModalSelect', 'tateModalChars', 'tateModalLines'].forEach(id => enhance(document.getElementById(id)));
+})();
+</script>
+<script>
+// ===== 入力ログ（予測変換が消える件の診断用・追加機能 / 既定OFF・表示専用）=====
+// 記録ON中だけ、IME(compositionstart/update/end)・beforeinput/input・選択範囲の移動・
+// 編集欄(#e)のDOM変更・スクロール・フォーカス・主要な整形関数の呼び出しを、
+// 「変換中(isComposing)かどうか」と一緒にメモリ上へ記録する。入力した文字そのものは記録しない（長さのみ）。
+// 予測変換が消えたら「入力ログ」ボタンを押す＝その時刻に印(★)が付き、直前3秒の「変換中に起きたDOM変更・関数呼び出し」を抽出する。
+(function(){
+try{
+    const MAX = 500;
+    const log = [];
+    let on = false;
+    let t0 = 0;
+    let obs = null;
+    const wrapped = {};
+    const FN_NAMES = ['norm','cleanSpans','cleanContaminatedSpans','highlightSpaces','autoFormatEditor','ensureGridLines','z','runHeavyTask','removeInitialNewPaperSpacing','handleAdminAutoConvert','sc','cleanExcessiveBlankLines'];
+    const ed = () => document.getElementById('e');
+    const comp = () => { try{ return (typeof isComposing !== 'undefined') ? !!isComposing : false; }catch(_){ return false; } };
+    function add(kind, text, susp){
+        if(!on) return;
+        log.push({ t: Date.now(), kind: kind, text: text, comp: comp(), susp: !!susp });
+        if(log.length > MAX) log.shift();
+    }
+    function lineInfo(){
+        try{
+            const sel = window.getSelection();
+            if(!sel || sel.rangeCount === 0) return 'sel=なし';
+            const r = sel.getRangeAt(0), e = ed();
+            if(!e || !e.contains(r.startContainer)) return 'sel=編集欄外';
+            let n = r.startContainer; while(n && n.parentNode !== e) n = n.parentNode;
+            let line = n ? Array.prototype.indexOf.call(e.children, n) : -1;
+            return 'line=' + line + ' off=' + r.startOffset + (r.collapsed ? '' : ' 範囲選択') + ' node=' + (r.startContainer.nodeType === 3 ? 'text' : r.startContainer.nodeName);
+        }catch(_){ return 'sel=?'; }
+    }
+    let lastSel = '';
+    const onSel = () => { const s = lineInfo(); if(s !== lastSel){ lastSel = s; add('選択', s); } };
+    const L = {
+        compositionstart: (ev) => add('IME', 'compositionstart'),
+        compositionupdate: (ev) => add('IME', 'compositionupdate len=' + ((ev.data||'').length)),
+        compositionend: (ev) => add('IME', 'compositionend len=' + ((ev.data||'').length)),
+        beforeinput: (ev) => add('入力', 'beforeinput ' + ev.inputType + ' isComposing=' + ev.isComposing),
+        input: (ev) => add('入力', 'input ' + ev.inputType + ' isComposing=' + ev.isComposing),
+        focus: () => add('フォーカス', '編集欄 focus'),
+        blur: () => add('フォーカス', '編集欄 blur')
+    };
+    let scrollEl = null, lastScroll = -1;
+    const onScroll = () => { if(!scrollEl) return; const v = Math.round(scrollEl.scrollTop); if(v !== lastScroll){ lastScroll = v; add('スクロール', 'scrollTop=' + v); } };
+    const onVV = () => { const vv = window.visualViewport; if(vv) add('画面', 'visualViewport h=' + Math.round(vv.height) + ' offTop=' + Math.round(vv.offsetTop)); };
+    function wrapFns(){
+        FN_NAMES.forEach(n => {
+            try{
+                const orig = window[n];
+                if(typeof orig !== 'function' || wrapped[n]) return;
+                const w = function(){
+                    add('関数', n + '()', true);
+                    return orig.apply(this, arguments);
+                };
+                wrapped[n] = orig;
+                window[n] = w;
+            }catch(_){}
+        });
+    }
+    function unwrapFns(){
+        Object.keys(wrapped).forEach(n => { try{ window[n] = wrapped[n]; }catch(_){} delete wrapped[n]; });
+    }
+    function start(){
+        if(on) return;
+        on = true; t0 = Date.now();
+        const e = ed();
+        if(e){
+            Object.keys(L).forEach(k => e.addEventListener(k, L[k], true));
+            obs = new MutationObserver(list => {
+                let a = 0, r = 0, c = 0, at = 0;
+                list.forEach(m => {
+                    if(m.type === 'childList'){ a += m.addedNodes.length; r += m.removedNodes.length; }
+                    else if(m.type === 'characterData') c++;
+                    else at++;
+                });
+                add('DOM', '編集欄の変更 追加' + a + ' 削除' + r + ' 文字' + c + ' 属性' + at, true);
+            });
+            obs.observe(e, { childList: true, characterData: true, attributes: true, subtree: true });
+        }
+        document.addEventListener('selectionchange', onSel);
+        scrollEl = document.querySelector('.m');
+        if(scrollEl) scrollEl.addEventListener('scroll', onScroll, { passive: true });
+        if(window.visualViewport){ window.visualViewport.addEventListener('resize', onVV); window.visualViewport.addEventListener('scroll', onVV); }
+        wrapFns();
+        add('記録', '記録開始');
+    }
+    function stop(){
+        if(!on) return;
+        add('記録', '記録停止');
+        on = false;
+        const e = ed();
+        if(e) Object.keys(L).forEach(k => e.removeEventListener(k, L[k], true));
+        if(obs){ obs.disconnect(); obs = null; }
+        document.removeEventListener('selectionchange', onSel);
+        if(scrollEl) scrollEl.removeEventListener('scroll', onScroll);
+        if(window.visualViewport){ window.visualViewport.removeEventListener('resize', onVV); window.visualViewport.removeEventListener('scroll', onVV); }
+        unwrapFns();
+    }
+    const hms = (ms) => { const d = new Date(ms); const p = (n, w) => String(n).padStart(w || 2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '.' + p(d.getMilliseconds(), 3); };
+    function formatText(){
+        const lines = [];
+        lines.push('=== 入力ログ 記録' + (on ? 'ON' : 'OFF') + ' / 全' + log.length + '件（変換中=●）===');
+        const marks = log.filter(x => x.kind === '印');
+        marks.forEach((m, mi) => {
+            const from = m.t - 3000;
+            const sus = log.filter(x => x.t >= from && x.t <= m.t && x.susp && x.comp);
+            lines.push('');
+            lines.push('--- 印' + (mi + 1) + ' ' + hms(m.t) + ' の直前3秒：変換中に起きたDOM変更・関数呼び出し ' + sus.length + '件 ---');
+            if(sus.length === 0) lines.push('(なし：変換中の整形・DOM変更は見つからず。変換外のタイミングか、別の原因)');
+            sus.forEach(x => lines.push('  ' + hms(x.t) + ' ' + x.kind + ' ' + x.text));
+        });
+        lines.push('');
+        lines.push('--- 全ログ ---');
+        if(log.length === 0) lines.push('(記録なし。記録をONにして入力してください)');
+        log.forEach(x => lines.push(hms(x.t) + (x.comp ? ' ●' : '  ') + ' [' + x.kind + '] ' + x.text));
+        return lines.join('\n');
+    }
+    function refresh(){
+        const body = document.getElementById('imeDiagBody');
+        const btn = document.getElementById('imeDiagToggle');
+        if(btn){ btn.textContent = on ? '記録 ON（タップで停止）' : '記録 OFF（タップで開始）'; btn.style.background = on ? '#16a34a' : '#fff'; btn.style.color = on ? '#fff' : '#0f172a'; }
+        if(body) body.innerHTML = '<pre style="white-space:pre-wrap;word-break:break-all;margin:0;font-family:ui-monospace,Menlo,monospace;line-height:1.5;color:#1e293b">' + escapeHtml(formatText()) + '</pre>';
+    }
+    function ensureModal(){
+        let ov = document.getElementById('imeDiagOverlay');
+        if(ov) return ov;
+        ov = document.createElement('div');
+        ov.id = 'imeDiagOverlay';
+        ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:999999;background:rgba(15,23,42,0.55);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+        ov.innerHTML =
+            '<div style="background:#fff;border-radius:12px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 25px -5px rgba(0,0,0,0.2);font-family:-apple-system,BlinkMacSystemFont,sans-serif">' +
+            '<div style="padding:14px 16px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">' +
+            '<strong style="font-size:14px;color:#0f172a">入力ログ（予測変換の診断）</strong>' +
+            '<button type="button" onclick="document.getElementById(\'imeDiagOverlay\').style.display=\'none\'" style="border:none;background:#f1f5f9;border-radius:6px;padding:6px 10px;font-size:13px;cursor:pointer">閉じる</button></div>' +
+            '<div style="padding:8px 16px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569;line-height:1.5;flex-shrink:0">使い方：①「記録 ON」にして通常どおり書く → ②予測変換が消えたらすぐ上部の「入力<br>ログ」を押す（その時刻に★印が付く）→ ③このログを「コピー」して送る。入力した文字そのものは記録しない。</div>' +
+            '<div id="imeDiagBody" style="padding:12px 16px;overflow-y:auto;flex:1;font-size:11px"></div>' +
+            '<div style="padding:10px 16px;border-top:1px solid #e2e8f0;display:flex;gap:8px;flex-shrink:0">' +
+            '<button id="imeDiagToggle" type="button" style="flex:2;padding:8px;border-radius:6px;border:1px solid #cbd5e1;font-size:12px;font-weight:bold;cursor:pointer"></button>' +
+            '<button id="imeDiagClear" type="button" style="flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;font-weight:bold;cursor:pointer">消去</button>' +
+            '<button id="imeDiagCopy" type="button" style="flex:1;padding:8px;border-radius:6px;border:none;background:#2563eb;color:#fff;font-size:12px;font-weight:bold;cursor:pointer">コピー</button></div></div>';
+        document.body.appendChild(ov);
+        ov.querySelector('#imeDiagToggle').addEventListener('click', () => { on ? stop() : start(); try{ localStorage.setItem('n_ime_diag_on', on ? '1' : '0'); }catch(_){} refresh(); });
+        ov.querySelector('#imeDiagClear').addEventListener('click', () => { log.length = 0; refresh(); });
+        ov.querySelector('#imeDiagCopy').addEventListener('click', () => {
+            const text = formatText();
+            const fail = () => { const b = document.getElementById('imeDiagBody'); if(b){ const rg = document.createRange(); rg.selectNodeContents(b); const s = window.getSelection(); s.removeAllRanges(); s.addRange(rg); } alert('自動コピーに失敗しました。ログ部分が選択状態なので、そのままコピーしてください。'); };
+            if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(() => alert('ログをコピーしました。')).catch(fail); } else fail();
+        });
+        return ov;
+    }
+    // ツールバーのボタン：記録中なら★印を付けてからログを開く
+    window.openImeDiagModal = function(){
+        try{
+            if(on) log.push({ t: Date.now(), kind: '印', text: '★ 予測変換が消えた', comp: comp(), susp: false });
+            ensureModal().style.display = 'flex';
+            refresh();
+        }catch(err){ alert('入力ログ表示でエラー: ' + (err && err.message || err)); }
+    };
+    try{ if(localStorage.getItem('n_ime_diag_on') === '1') start(); }catch(_){}
+}catch(err){ console.error('入力ログの初期化に失敗:', err); }
 })();
 </script>
 </body></html>
