@@ -901,6 +901,7 @@ const APP_REVISIONS = [
     { n: 52, date: '2026-12-17', text: '機能追加：開フォルダ内置換を①〜④の4組に拡張。番号順（①→②→③→④）に続けて置換する（検索文字が空の組は無視）。バーが折り返して高さが変わるため、本文の位置をバーの実際の高さに合わせるよう変更' },
     { n: 53, date: '2026-12-17', text: '修正：新しい紙を作った直後、直前に開いていた紙のスクロール位置が新しい紙に引き継がれ、下の方が表示されることがあった件。新規作成時にo()より先にfを新しい紙のIDへ書き換えていたため「別の紙を開いた」と判定されず先頭へ戻す処理が走っていなかった。先に書き換えないよう変更。機能追加：予測変換が消える件の診断用に「入力ログ」ボタンを追加（既定OFF・表示専用。変換中のDOM変更・整形関数の呼び出し・選択範囲の移動などを記録）' },
     { n: 54, date: '2026-12-17', text: '改善：部分特殊コピーを押しても反応が分かりにくかった件。実行後はalertに頼らず、画面下のバーに緑の「✓ N文字をコピーしました」を出してから閉じる／バーをキーボードの上（visualViewport基準）に出す／選んだ時点の文章も控え、範囲が壊れても失敗しにくくした。機能追加：同じバーに［カット］を追加（プレーンテキストでコピーに成功した時だけ、通常の削除と同じ経路で選択範囲を消す。貼り付けで戻せる）' },
+    { n: 55, date: '2026-12-18', text: '診断用：アプリを離れて戻ったときに画面が上へ行く件の調査のため、復元ログに「background（離れた瞬間の位置）」「settled（戻って2.5秒後の最終位置）」「no-target（復元先が無く何もしなかった場合）」を追加し、保持件数を30→80に増やした。ログ記録のみでスクロール処理は変更なし' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -9048,7 +9049,7 @@ function logRestoreScrollCall(kind, extra){
         const rec = { t: new Date().toISOString(), kind, extra: extra||'',
                       stack: (new Error().stack || '').split('\n').slice(2, 9).map(x=>x.trim()).join(' | ') };
         const arr = (window.__restoreScrollLog = window.__restoreScrollLog || []);
-        arr.push(rec); if(arr.length > 30) arr.shift();
+        arr.push(rec); if(arr.length > 80) arr.shift();
         console.warn('[restore-scroll]', kind, extra, rec.stack);
     }catch(err){}
 }
@@ -9149,6 +9150,7 @@ function restoreAppScroll(force = false){
 
     let target = getSavedScrollTarget();
     if(!(target > 0)){
+        logRestoreScrollCall('no-target', 'scrollTop='+mCont.scrollTop+' stable='+lastStableUserScrollTop);
         // RO側等で先に isRestoringAppScroll=true にしていた場合、ここで戻さないと
         // フラグが固着して z() の補正が永久に止まってしまうため戻す
         isRestoringAppScroll = false;
@@ -9243,6 +9245,7 @@ function handleAppBackground(){
     lastBlurTime = Date.now();
     const mCont = document.querySelector('.m');
     const mVisible = !!(mCont && mCont.clientWidth >= 50 && mCont.clientHeight >= 50);
+    logRestoreScrollCall('background', 'scrollTop='+(mCont ? mCont.scrollTop : '-')+' stable='+lastStableUserScrollTop+' visible='+mVisible+' editorFocused='+(document.activeElement === e));
     if(mCont && mVisible && mCont.scrollTop >= 0 && (Date.now() - lastCsShiftAt > 5000)){
         if(lastStableUserScrollTop <= 0 || Math.abs(mCont.scrollTop - lastStableUserScrollTop) < 300 || mCont.scrollTop > 0){
             updateStableScrollPosition(mCont.scrollTop);
@@ -9260,6 +9263,13 @@ function handleAppBackground(){
 function handleAppForeground(){
     lastResumeTime = Date.now();
     restoreAppScroll();
+    // 診断用：戻って落ち着いた後の最終位置を記録（表示専用・位置は触らない）
+    setTimeout(()=>{
+        try{
+            const m = document.querySelector('.m');
+            if(m) logRestoreScrollCall('settled', 'scrollTop='+m.scrollTop+' stable='+lastStableUserScrollTop+' target='+getSavedScrollTarget());
+        }catch(err){}
+    }, 2500);
 }
 
 window.addEventListener('blur', handleAppBackground);
