@@ -900,6 +900,7 @@ const APP_REVISIONS = [
     { n: 51, date: '2026-12-15', text: '機能追加：原稿の保存先をIndexedDBに変更し、localStorageに残る移行前の控えを消すボタンを追加。修正：圏外で書いた分が送られないままになるため、通信が戻った時・画面に戻った時に同期し直す' },
     { n: 52, date: '2026-12-17', text: '機能追加：開フォルダ内置換を①〜④の4組に拡張。番号順（①→②→③→④）に続けて置換する（検索文字が空の組は無視）。バーが折り返して高さが変わるため、本文の位置をバーの実際の高さに合わせるよう変更' },
     { n: 53, date: '2026-12-17', text: '修正：新しい紙を作った直後、直前に開いていた紙のスクロール位置が新しい紙に引き継がれ、下の方が表示されることがあった件。新規作成時にo()より先にfを新しい紙のIDへ書き換えていたため「別の紙を開いた」と判定されず先頭へ戻す処理が走っていなかった。先に書き換えないよう変更。機能追加：予測変換が消える件の診断用に「入力ログ」ボタンを追加（既定OFF・表示専用。変換中のDOM変更・整形関数の呼び出し・選択範囲の移動などを記録）' },
+    { n: 54, date: '2026-12-17', text: '改善：部分特殊コピーを押しても反応が分かりにくかった件。実行後はalertに頼らず、画面下のバーに緑の「✓ N文字をコピーしました」を出してから閉じる／バーをキーボードの上（visualViewport基準）に出す／選んだ時点の文章も控え、範囲が壊れても失敗しにくくした。機能追加：同じバーに［カット］を追加（プレーンテキストでコピーに成功した時だけ、通常の削除と同じ経路で選択範囲を消す。貼り付けで戻せる）' },
 ];
 const APP_REVISION = APP_REVISIONS[APP_REVISIONS.length - 1].n;
 function initRevisionButton(){
@@ -6794,39 +6795,85 @@ function ensurePartialCopyBar(){
     bar.id = 'partialCopyBar';
     bar.style.cssText = 'display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9500;align-items:center;gap:8px;padding:8px 10px;background:var(--paper-bg,#ffffff);color:var(--text-color,#000000);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);font-size:12px;font-weight:bold;max-width:calc(100vw - 24px);box-sizing:border-box;user-select:none';
     bar.innerHTML =
-        '<span id="partialCopyMsg">範囲を選択して［実行］を押してください</span>' +
-        '<button type="button" id="partialCopyRunBtn" style="padding:6px 14px;font-size:12px;font-weight:bold;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer">実行</button>' +
+        '<span id="partialCopyMsg">範囲を選択して［コピー］か［カット］を押してください</span>' +
+        '<button type="button" id="partialCopyRunBtn" style="padding:6px 14px;font-size:12px;font-weight:bold;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer">コピー</button>' +
+        '<button type="button" id="partialCopyCutBtn" style="padding:6px 14px;font-size:12px;font-weight:bold;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer">カット</button>' +
         '<button type="button" id="partialCopyCancelBtn" style="padding:6px 10px;font-size:12px;font-weight:bold;background:transparent;color:inherit;border:1px solid var(--sidebar-border,#cbd5e1);border-radius:6px;cursor:pointer">キャンセル</button>';
     document.body.appendChild(bar);
     // マウス操作のときだけ、ボタンを押しても選択が外れないようにする
     // ※touchstart で preventDefault するとタッチ端末では click が発火しなくなるので使わない
     //   （選択範囲は rememberPartialCopyRange で自前に覚えているので、タッチでは不要）
     bar.addEventListener('mousedown', ev => ev.preventDefault());
-    document.getElementById('partialCopyRunBtn').addEventListener('click', runPartialCopy);
+    document.getElementById('partialCopyRunBtn').addEventListener('click', () => runPartialCopy(false));
+    document.getElementById('partialCopyCutBtn').addEventListener('click', () => runPartialCopy(true));
     document.getElementById('partialCopyCancelBtn').addEventListener('click', () => endPartialCopyMode());
     return bar;
 }
 
+let partialCopyText = '';
+let partialCopyTextTimer = null;
+let partialCopyBusy = false;
+
+function partialRangeToText(range){
+    let box = document.createElement('div');
+    box.appendChild(range.cloneContents());
+    return getStoryPlainText(box.innerHTML);
+}
+
 function rememberPartialCopyRange(){
-    if(!partialCopyMode) return;
+    if(!partialCopyMode || partialCopyBusy) return;
     let sel = window.getSelection();
     if(!sel || sel.rangeCount === 0 || sel.isCollapsed) return;   // 選択が消えても直前の範囲は残す
     if(!e.contains(sel.anchorNode) || !e.contains(sel.focusNode)) return;
     partialCopyRange = sel.getRangeAt(0).cloneRange();
+    // 選んだ時点の文章も控えておく（［コピー］までの間にDOMが整形されて範囲が壊れても、コピーだけはできるように）
+    partialCopyText = '';
+    clearTimeout(partialCopyTextTimer);
+    partialCopyTextTimer = setTimeout(()=>{
+        try{ if(partialCopyRange && !partialCopyRange.collapsed) partialCopyText = partialRangeToText(partialCopyRange); }catch(err){}
+    }, 150);
 }
 
-function setPartialCopyMsg(text, warn){
+function setPartialCopyMsg(text, warn, ok){
     let m = document.getElementById('partialCopyMsg');
     if(!m) return;
     m.textContent = text;
-    m.style.color = warn ? '#dc2626' : '';
+    m.style.color = warn ? '#dc2626' : (ok ? '#16a34a' : '');
+    m.style.fontWeight = (warn || ok) ? 'bold' : '';
+}
+
+function setPartialCopyButtonsDisabled(dis){
+    ['partialCopyRunBtn','partialCopyCutBtn','partialCopyCancelBtn'].forEach(id=>{
+        let b = document.getElementById(id);
+        if(b) b.disabled = dis;
+    });
+}
+
+// iPadのキーボードが出ていても隠れないよう、見えている画面(visualViewport)の下端に合わせる
+function positionPartialCopyBar(){
+    let bar = document.getElementById('partialCopyBar');
+    if(!bar) return;
+    let bottom = 18;
+    let vv = window.visualViewport;
+    if(vv){
+        bottom = Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) + 18;
+    }
+    bar.style.bottom = bottom + 'px';
 }
 
 function startPartialCopyMode(){
     partialCopyMode = true;
     partialCopyRange = null;
+    partialCopyText = '';
+    partialCopyBusy = false;
     ensurePartialCopyBar().style.display = 'flex';
-    setPartialCopyMsg('範囲を選択して［実行］を押してください');
+    setPartialCopyButtonsDisabled(false);
+    setPartialCopyMsg('範囲を選択して［コピー］か［カット］を押してください');
+    positionPartialCopyBar();
+    if(window.visualViewport){
+        window.visualViewport.addEventListener('resize', positionPartialCopyBar);
+        window.visualViewport.addEventListener('scroll', positionPartialCopyBar);
+    }
     let btn = document.getElementById('linenumPartialCopyBtn');
     if(btn){ btn.style.background = '#2563eb'; btn.style.color = '#fff'; }
     document.addEventListener('selectionchange', rememberPartialCopyRange);
@@ -6836,7 +6883,15 @@ function startPartialCopyMode(){
 function endPartialCopyMode(){
     partialCopyMode = false;
     partialCopyRange = null;
+    partialCopyText = '';
+    partialCopyBusy = false;
+    clearTimeout(partialCopyTextTimer);
     document.removeEventListener('selectionchange', rememberPartialCopyRange);
+    if(window.visualViewport){
+        window.visualViewport.removeEventListener('resize', positionPartialCopyBar);
+        window.visualViewport.removeEventListener('scroll', positionPartialCopyBar);
+    }
+    setPartialCopyButtonsDisabled(false);
     let bar = document.getElementById('partialCopyBar');
     if(bar) bar.style.display = 'none';
     let btn = document.getElementById('linenumPartialCopyBtn');
@@ -6848,41 +6903,98 @@ function togglePartialCopyMode(){
     else startPartialCopyMode();
 }
 
-function runPartialCopy(){
+// いま選ばれている範囲と、そのプレーンテキスト（c() と同じ変換）を返す。
+// 範囲が壊れていて text だけ取れる場合、range は null（＝カットは不可・コピーのみ可）
+function getPartialCopyPayload(){
     if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
     rememberPartialCopyRange();
     let range = partialCopyRange;
-    if(!range || range.collapsed || !e.contains(range.startContainer) || !e.contains(range.endContainer)){
-        setPartialCopyMsg('範囲が選択されていません。文章を選択してから［実行］を押してください', true);
+    let live = !!(range && !range.collapsed && e.contains(range.startContainer) && e.contains(range.endContainer));
+    let text = '';
+    if(live){ try{ text = partialRangeToText(range); }catch(err){} }
+    if(!text && partialCopyText) text = partialCopyText;
+    return { range: live ? range : null, text: text };
+}
+
+function writePartialClipboard(t){
+    return new Promise((resolve, reject)=>{
+        const fallback = ()=>{
+            // クリップボードAPIが使えない環境向けのフォールバック
+            try{
+                let ta = document.createElement('textarea');
+                ta.value = t;
+                ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+                document.body.appendChild(ta);
+                ta.focus(); ta.select();
+                let ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if(ok) resolve(); else reject(new Error('copy failed'));
+            }catch(err){ reject(err); }
+        };
+        if(navigator.clipboard && navigator.clipboard.writeText){
+            navigator.clipboard.writeText(t).then(resolve, fallback);
+        }else{
+            fallback();
+        }
+    });
+}
+
+// 選択範囲を、通常の「選択して削除」と同じ経路（execCommand）で消す。行をまたぐ範囲も普通に行がつながり、
+// input イベント経由でいつもの整形・保存も走る。失敗時のみ Range で直接消してから input を流す。
+function deletePartialRange(range){
+    try{
+        if(!range || range.collapsed || !e.contains(range.startContainer) || !e.contains(range.endContainer)) return false;
+        try{ e.focus({ preventScroll: true }); }catch(err){ e.focus(); }
+        let sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        let ok = false;
+        try{ ok = document.execCommand('delete'); }catch(err){}
+        if(!ok){
+            range.deleteContents();
+            e.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        return true;
+    }catch(err){
+        console.error('部分特殊カットの削除に失敗:', err);
+        return false;
+    }
+}
+
+// 画面下のバーに緑の確認表示を出し、少し見せてからモードを終える（alertに頼らず、押したことが目で分かるように）
+function finishPartialCopy(msg){
+    partialCopyBusy = true;
+    setPartialCopyMsg(msg, false, true);
+    setPartialCopyButtonsDisabled(true);
+    try{ if(navigator.vibrate) navigator.vibrate(30); }catch(err){}
+    setTimeout(()=>{ endPartialCopyMode(); }, 1400);
+}
+
+/* isCut=false：部分特殊コピー／true：部分特殊カット（プレーンテキストでコピー → 成功した時だけ選択範囲を削除） */
+function runPartialCopy(isCut){
+    if(partialCopyBusy) return;
+    let p = getPartialCopyPayload();
+    if(!p.text){
+        setPartialCopyMsg('範囲が選択されていません。文章を選択してから［コピー］か［カット］を押してください', true);
         return;
     }
-    let box = document.createElement('div');
-    box.appendChild(range.cloneContents());
-    let t = getStoryPlainText(box.innerHTML);
-    if(!t){
-        setPartialCopyMsg('選択範囲にコピーできる文字がありません', true);
+    if(isCut && !p.range){
+        setPartialCopyMsg('選択範囲が変わりました。もう一度選び直してください（コピーだけなら押せます）', true);
         return;
     }
-    let done = () => { endPartialCopyMode(); alert('✨ 部分特殊コピー：\n選択した部分を、装飾タグやマークを除去したプレーンテキストでコピーしました！'); };
-    let fail = () => {
-        // クリップボードAPIが使えない環境向けのフォールバック
-        try{
-            let ta = document.createElement('textarea');
-            ta.value = t;
-            ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-            document.body.appendChild(ta);
-            ta.focus(); ta.select();
-            let ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-            if(ok){ done(); return; }
-        }catch(err){}
-        setPartialCopyMsg('コピーに失敗しました（この環境ではコピー不可）', true);
-    };
-    if(navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(t).then(done, fail);
-    }else{
-        fail();
-    }
+    let n = p.text.replace(/[\r\n]/g, '').length;
+    setPartialCopyMsg(isCut ? 'カット中…' : 'コピー中…');
+    writePartialClipboard(p.text).then(()=>{
+        if(!isCut){
+            finishPartialCopy('✓ ' + n + '文字をコピーしました');
+        }else if(deletePartialRange(p.range)){
+            finishPartialCopy('✓ ' + n + '文字をカットしました（貼り付けで戻せます）');
+        }else{
+            setPartialCopyMsg('コピーはできましたが、削除に失敗しました', true);
+        }
+    }, ()=>{
+        setPartialCopyMsg('コピーに失敗しました（この環境ではコピー不可）。カットもしていません', true);
+    });
 }
 
 // 現在のカーソル（キャレット）自身の矩形を返す。取れない場合は null。
