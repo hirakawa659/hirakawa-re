@@ -8666,6 +8666,7 @@ function handleCellClick(ev){
     if(targetDiv){
         const mCont = document.querySelector('.m');
         const savedScrollTop = mCont ? mCont.scrollTop : 0;
+        if(typeof allowScrollJump === 'function') allowScrollJump(800);   // 位置を戻す処理をジャンプ防止ガードに止めさせない
         if(document.activeElement !== e){
             try {
                 e.focus({ preventScroll: true });
@@ -8695,6 +8696,7 @@ function handleCellClick(ev){
 e.addEventListener('mousedown',()=>{
     const mCont = document.querySelector('.m');
     const savedScrollTop = mCont ? mCont.scrollTop : 0;
+    if(typeof allowScrollJump === 'function') allowScrollJump(800);   // 位置を戻す処理をジャンプ防止ガードに止めさせない
     if(document.activeElement !== e){
         try {
             e.focus({ preventScroll: true });
@@ -8719,6 +8721,7 @@ e.addEventListener('click',(ev)=>{
     if(touchHandled && (Date.now() - (lastTouchPos?.time || 0) < 500)) return;
     const mCont = document.querySelector('.m');
     const savedScrollTop = mCont ? mCont.scrollTop : 0;
+    if(typeof allowScrollJump === 'function') allowScrollJump(800);   // 位置を戻す処理をジャンプ防止ガードに止めさせない
     let closestDiv = ev.target.closest('#e>div');
     if(closestDiv){
         let lineText = closestDiv.textContent.replace(/[\r\n]/g, '');
