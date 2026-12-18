@@ -266,6 +266,7 @@ body.memo-mode #adminAutoConvertBtn,
 body.memo-mode #k,
 body.memo-mode #mergeBox,
 body.memo-mode #tool_save_docx,
+body.memo-mode #tool_save_pdf,
 body.memo-mode #tool_selcount,
 body.memo-mode #cssVarDiagLabel,
 body.memo-mode .shelf-stat-row,
@@ -308,6 +309,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 </button>
 <button id="tool_save_txt" class="tool-item" onclick="saveAsTxt()" style="background:transparent;border:none;color:#166534;font-weight:bold;white-space:nowrap;padding:2px 4px;font-size:11px" title="現在の紙を.txtファイルとして保存">.txt保存</button>
 <button id="tool_save_docx" class="tool-item" onclick="saveAsDocx()" style="background:transparent;border:none;color:#1d4ed8;font-weight:bold;white-space:nowrap;padding:2px 4px;font-size:11px;line-height:1.15;text-align:center" title="現在の紙をWord(.docx)で保存（A4横・縦書き・文字数×行数・ページ番号左下）">Word<br>保存</button>
+<button id="tool_save_pdf" class="tool-item" onclick="saveAsPdf()" style="background:transparent;border:none;color:#b91c1c;font-weight:bold;white-space:nowrap;padding:2px 4px;font-size:11px;line-height:1.15;text-align:center" title="現在の紙をPDFで保存（A4横・縦書き・文字数×行数・ページ番号左下）">PDF<br>保存</button>
 <button id="tool_rep" class="tool-item" onclick="tgRep()" style="background:transparent;border:none;color:#92400e;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="検索・置換バー">開フォルダ内<br>置換</button>
 <button id="tool_search_folder" class="tool-item" onclick="toggleFolderSearchBar()" style="background:transparent;border:none;color:#0369a1;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="現在開いているフォルダ内やノート内の語句を検索">開フォルダ内<br>検索</button>
 <button id="tool_selcount" class="tool-item" onclick="tgSelCount()" style="background:transparent;border:none;color:#1e40af;font-weight:bold;line-height:1.15;padding:2px 4px;font-size:11px;text-align:center" title="文字選択時の文字数ポップアップ（5秒間）のON/OFF">選択文字数<br>ON</button>
@@ -905,6 +907,7 @@ const APP_REVISIONS = [
     { n: 56, date: '2026-12-18', text: '診断用：復元ログに「skip-touching/skip-token（復元が見送られた理由）」「sync-start/sync-applied（クラウド同期の開始と適用、前後のスクロール位置とf変化）」「scroll-move（200px以上の急なスクロール）」を追加。ログ記録のみで動作は変更なし' },
     { n: 57, date: '2026-12-18', text: '修正：キーボードで入力したままアプリを離れて戻ると、スクロール位置が復元されず上へ行ったままになる件。キー入力で立つ「ユーザー操作中」フラグ(isUserTouchingOrWheeling)がタッチ終了を待つ作りで、キー入力のあとは下りず、復元が毎回見送られていた（復元ログ skip-touching）。離れる時・戻る時にフラグを必ず解除するよう変更' },
     { n: 58, date: '2026-12-18', text: '調整：入力ログの記録を、読み込みのたびにOFFへ戻すよう変更（以前はON状態を保存していたため、長い原稿で起動直後から編集欄全体の監視が動いていた）。起動後に数秒でページが落ちる件の切り分けも兼ねる' },
+    { n: 61, date: '2026-12-18', text: 'PDF保存を追加。ツールバーの「PDF保存」で、現在の紙をWord保存と同じA4横・縦書き・字数×行数・ページ番号左下のPDFとして直接ダウンロード（外部送信なし・端末内で作成）。フォルダ一覧の保存画面からは、選択した紙を1つのPDFに結合して保存可能。ページは画像として保存されるため、PDF内の文字選択・検索はできない' },
     { n: 60, date: '2026-12-18', text: '診断用：クラッシュ検出ログを強化（表示専用・動作は変更なし）。直前の操作の足跡（保存・同期・紙の切り替え・IME・貼り付け文字数など。文字内容は記録しない）を次の起動で起動ログに表示／メインスレッドが4秒以上止まったことの検出／重い処理(100〜150ms超)の記録／3秒後にlocalStorage使用量／離脱後の再起動かどうかの区別' },
     { n: 59, date: '2026-12-18', text: '診断用：起動後に落ちる件の調査のため「起動ログ」を追加（入力ログのモーダル先頭に表示）。画面が落ちても残るようlocalStorageに記録：前回が正常終了しなかったか／起動から何秒まで生きていたか／起動3秒後の行数・HTML長／起動種別／Service Workerの切り替え／JSエラー。入力内容は記録しない。動作は変更なし' },
 ];
@@ -2760,6 +2763,196 @@ function saveAsDocx(){
         alert('Word保存に失敗しました：' + err.message);
     }
 }
+/* ===== PDF保存（外部ライブラリなし）=====
+   Word保存と同じ割り付け（A4横・縦書き・字数×行数・ページ番号左下）で、各ページを画像化して1つのPDFにまとめる。
+   ・縦書きの句読点／小書き仮名の位置補正、長音・括弧・半角英数の90度回転は自前で描画。
+   ・ページは画像なので、PDF内の文字選択・検索はできない（印刷・提出・閲覧向け）。
+   ・文字内容は外部へ送らない（端末内だけで作成）。 */
+const PDF_FONT = '"Hiragino Mincho ProN","Hiragino Mincho Pro","游明朝","Yu Mincho","Noto Serif JP","Noto Serif CJK JP","MS PMincho",serif';
+const PDF_SCALE = 2.5;   // 1pt = 2.5px（約180dpi）
+const PDF_SMALL_KANA = 'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ';
+const PDF_PUNCT = '、。，．';
+const PDF_ROT_SET = 'ー‐‑‒–—―−－~～〜〰…‥（）［］｛｝〈〉《》「」『』【】〔〕＜＞＝→←↑↓：；／＼｜¦';
+let pdfBusy = false;
+
+function pdfLayout(parts, chars, lines){
+    const pages = [];
+    let cur = [];
+    parts.forEach((txt, pi) => {
+        if(pi > 0 && cur.length){ pages.push(cur); cur = []; }   // 各紙は新しいページから
+        tateNormalizeText(txt).forEach(line => {
+            const cs = Array.from(String(line).replace(/\t/g, '\u3000'));
+            const n = Math.max(1, Math.ceil(cs.length / chars));
+            for(let i = 0; i < n; i++){
+                if(cur.length >= lines){ pages.push(cur); cur = []; }
+                cur.push(cs.slice(i * chars, (i + 1) * chars));
+            }
+        });
+    });
+    if(cur.length || !pages.length) pages.push(cur);
+    return pages;
+}
+
+function pdfRenderPage(cols, g, pageNo){
+    const sc = PDF_SCALE / 20;   // twips → px
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(TATE_PW * sc);
+    cv.height = Math.round(TATE_PH * sc);
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const S = g.fsPt * PDF_SCALE;
+    ctx.font = S + 'px ' + PDF_FONT;
+    const pitch = g.pitch * sc, lp = g.lp * sc;
+    cols.forEach((col, k) => {
+        const cx = (TATE_PW - g.hm) * sc - (k + 0.5) * lp;   // 1行目は右端
+        col.forEach((ch, j) => {
+            if(ch === ' ' || ch === '\u3000') return;
+            const cy = g.vm * sc + (j + 0.5) * pitch;
+            const code = ch.codePointAt(0);
+            if((code >= 0x21 && code <= 0x7E) || PDF_ROT_SET.indexOf(ch) >= 0){
+                ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 2); ctx.fillText(ch, 0, 0); ctx.restore();
+                return;
+            }
+            let dx = 0, dy = 0;
+            if(PDF_PUNCT.indexOf(ch) >= 0){ dx = 0.55 * S; dy = -0.55 * S; }
+            else if(PDF_SMALL_KANA.indexOf(ch) >= 0){ dx = 0.16 * S; dy = -0.2 * S; }
+            ctx.fillText(ch, cx + dx, cy + dy);
+        });
+    });
+    ctx.save();
+    ctx.font = (10 * PDF_SCALE) + 'px ' + PDF_FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText(String(pageNo), g.hm * sc, (TATE_PH - Math.round(g.vm / 2)) * sc);
+    ctx.restore();
+    return cv;
+}
+
+function pdfCanvasToJpeg(cv){
+    return new Promise((res, rej) => {
+        cv.toBlob(b => {
+            if(!b) return rej(new Error('ページの画像化に失敗しました'));
+            b.arrayBuffer().then(ab => res({ bytes: new Uint8Array(ab), w: cv.width, h: cv.height }), rej);
+        }, 'image/jpeg', 0.92);
+    });
+}
+
+function pdfAssemble(images, title){
+    const enc = new TextEncoder();
+    const chunks = [];
+    let off = 0;
+    const offsets = [];
+    const push = (x) => { const u = (typeof x === 'string') ? enc.encode(x) : x; chunks.push(u); off += u.length; };
+    const obj = (id, body) => { offsets[id] = off; push(id + ' 0 obj\n'); push(body); push('\nendobj\n'); };
+    const PWpt = (TATE_PW / 20).toFixed(2), PHpt = (TATE_PH / 20).toFixed(2);
+    push(new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A]));
+    const n = images.length;
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [' + images.map((_, i) => (4 + 3 * i) + ' 0 R').join(' ') + '] /Count ' + n + ' >>');
+    let hex = 'FEFF';
+    const t = String(title || '').replace(/[\u0000-\u001F]/g, '');
+    for(let i = 0; i < t.length; i++) hex += t.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase();
+    obj(3, '<< /Title <' + hex + '> /Producer (Novel Editor) >>');
+    images.forEach((im, i) => {
+        const pid = 4 + 3 * i, cid = pid + 1, iid = pid + 2;
+        obj(pid, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PWpt + ' ' + PHpt + '] /Resources << /XObject << /Im0 ' + iid + ' 0 R >> >> /Contents ' + cid + ' 0 R >>');
+        const c = 'q ' + PWpt + ' 0 0 ' + PHpt + ' 0 0 cm\n/Im0 Do\nQ';
+        obj(cid, '<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream');
+        offsets[iid] = off;
+        push(iid + ' 0 obj\n');
+        push('<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n');
+        push(im.bytes);
+        push('\nendstream\nendobj\n');
+    });
+    const total = 4 + 3 * n;
+    const xrefAt = off;
+    let x = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+    for(let i = 1; i < total; i++) x += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    push(x);
+    push('trailer\n<< /Size ' + total + ' /Root 1 0 R /Info 3 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n');
+    const out = new Uint8Array(off);
+    let pos = 0;
+    chunks.forEach(c => { out.set(c, pos); pos += c.length; });
+    return out;
+}
+
+function pdfProgressShow(msg){
+    let el = document.getElementById('pdfProgress');
+    if(!el){
+        el = document.createElement('div');
+        el.id = 'pdfProgress';
+        el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99999;background:rgba(15,23,42,.92);color:#fff;padding:14px 20px;border-radius:10px;font-size:13px;font-weight:bold;box-shadow:0 4px 20px rgba(0,0,0,.4)';
+        document.body.appendChild(el);
+    }
+    el.textContent = msg;
+}
+function pdfProgressHide(){ const el = document.getElementById('pdfProgress'); if(el) el.remove(); }
+
+/* opt: {title, parts:[text,...], chars, lines} → PDFのBlob（ページごとに画面を譲りながら作成） */
+async function buildPdfBlob(opt){
+    const g = tateGeometry(opt.chars, opt.lines);
+    const pages = pdfLayout(opt.parts, g.chars, g.lines);
+    const imgs = [];
+    for(let i = 0; i < pages.length; i++){
+        pdfProgressShow('PDFを作成中… ' + (i + 1) + ' / ' + pages.length + ' ページ');
+        await new Promise(r => setTimeout(r, 0));
+        const cv = pdfRenderPage(pages[i], g, i + 1);
+        imgs.push(await pdfCanvasToJpeg(cv));
+        cv.width = cv.height = 0;
+    }
+    return new Blob([pdfAssemble(imgs, opt.title)], { type: 'application/pdf' });
+}
+
+async function saveAsPdf(){
+    if(window.__memoMode){ alert('メモ専用モードではPDF保存は使えません。執筆モードに切り替えてください。'); return; }
+    if(pdfBusy) return;
+    if(typeof flushPendingHeavyTask === 'function') flushPendingHeavyTask();
+    s();
+    if(currentViewMode === 'shelf'){ alert('PDF保存は、紙を開いた状態で押してください。'); return; }
+    const item = g(f);
+    if(!item){ alert('保存する紙がありません。'); return; }
+    pdfBusy = true;
+    try {
+        const vertical = !!item.vertical;
+        const chars = vertical ? getActiveCols(f) : 40;
+        const lines = vertical ? clampTateLines(item.vLines) : 36;
+        const name = item.name || '原稿';
+        const safeName = name.replace(/[\\/:*?"<>|]/g, '_');
+        const blob = await buildPdfBlob({ title: name, parts: [getStoryPlainText(e.innerHTML)], chars: chars, lines: lines });
+        downloadBlobFile(safeName + '.pdf', blob);
+    } catch(err){
+        console.error(err);
+        alert('PDF保存に失敗しました：' + err.message);
+    } finally {
+        pdfBusy = false;
+        pdfProgressHide();
+    }
+}
+
+/* フォルダ内で選択した紙を1つのPDFに結合（各紙は新しいページから。字数・行数は先頭の紙の設定） */
+async function execFolderSavePdfCombined(){
+    const selected = getFolderSaveSelectedItems();
+    if(selected.length === 0){ alert('保存する紙を1枚以上選択してください。'); return; }
+    if(pdfBusy) return;
+    pdfBusy = true;
+    try {
+        const folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+        const st = tateItemSettings(g(selected[0].id));
+        const blob = await buildPdfBlob({ title: folderName, parts: selected.map(x => x.text), chars: st.chars, lines: st.lines });
+        downloadBlobFile(folderName + '_結合.pdf', blob);
+        closeFolderSaveTxtModal();
+    } catch(err){
+        console.error(err);
+        alert('PDF保存に失敗しました：' + err.message);
+    } finally {
+        pdfBusy = false;
+        pdfProgressHide();
+    }
+}
+
 function z(){
     if(window.__memoMode){ try{ applyTateMode(); }catch(_){} return; }   // メモ専用モード：マス目・列数の再計算はしない
     let num = getActiveCols(f);
@@ -7599,6 +7792,7 @@ const toolDefs={
     'tool_redo':{name:'↪ (やり直す)',desc:'取り消した操作をやり直す（リドゥ）'},
     'tool_save_txt':{name:'.txtファイルとして保存',desc:'現在の紙を.txtファイルとしてダウンロード保存'},
     'tool_save_docx':{name:'Word(.docx)で保存',desc:'現在の紙をA4横・縦書き・ページ番号左下のWordファイルとして保存'},
+    'tool_save_pdf':{name:'PDFで保存',desc:'現在の紙をA4横・縦書き・ページ番号左下のPDFファイルとして保存'},
     'tool_rep':{name:'開フォルダ内\n置換',desc:'文字列の検索・置換バー'},
     'tool_search_folder':{name:'開フォルダ内\n検索',desc:'現在開いているフォルダ内やノート内の語句を検索'},
     'tool_hd':{name:'隠し文字',desc:'ゼロ幅スペースなどの検出・削除'},
@@ -7613,7 +7807,7 @@ const toolDefs={
     'tool_sync':{name:'クラウド同期\n/ アカウント',desc:'Supabaseによるデータのクラウド同期・保存・復元とログイン'},
     'tool_devices':{name:'端末一覧',desc:'同期済み端末の一覧表示と、見覚えのない端末の削除'}
 };
-const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_save_docx','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync','tool_devices'];
+const defaultToolOrder=['tool_sb','tool_shelf','tool_undo','tool_redo','tool_save_txt','tool_save_docx','tool_save_pdf','tool_rep','tool_search_folder','tool_selcount','tool_area','tool_sync','tool_devices'];
 
 function getToolOrder(){
     let saved=localStorage.getItem('n_tool_order_v9')||localStorage.getItem('n_tool_order_v8')||localStorage.getItem('n_tool_order_v7')||localStorage.getItem('n_tool_order_v6');
@@ -7637,6 +7831,11 @@ function getToolOrder(){
                     let txtIdx = arr.indexOf('tool_save_txt');
                     if(txtIdx !== -1) arr.splice(txtIdx + 1, 0, 'tool_save_docx'); else arr.push('tool_save_docx');
                     set.add('tool_save_docx');
+                }
+                if(!set.has('tool_save_pdf')){
+                    let docxIdx = arr.indexOf('tool_save_docx');
+                    if(docxIdx !== -1) arr.splice(docxIdx + 1, 0, 'tool_save_pdf'); else arr.push('tool_save_pdf');
+                    set.add('tool_save_pdf');
                 }
                 let full=[...arr];
                 defaultToolOrder.forEach(id=>{
@@ -12465,6 +12664,8 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
           <button type="button" onclick="execFolderSaveDocxCombined()" style="flex:1;min-width:180px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;padding:9px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer">1つのWordに結合（紙ごとに改ページ）</button>
           <button type="button" onclick="execFolderSaveDocxZip()" style="flex:1;min-width:180px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;padding:9px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer">紙ごとのWordをzipで保存</button>
         </div>
+        <div style="font-size:12px;font-weight:bold;color:#b91c1c;margin-top:4px">PDFで保存（A4横・縦書き・ページ番号左下）：</div>
+        <button type="button" onclick="execFolderSavePdfCombined()" style="width:100%;background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;padding:9px 12px;border-radius:6px;font-weight:bold;font-size:12px;cursor:pointer" title="選択した紙を1つのPDFに結合（各紙は新しいページから始まります）">選択した紙を1つのPDFに結合して保存</button>
       </div>
     </div>
     <div style="padding:10px 16px;background:#f8fafc;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end">
