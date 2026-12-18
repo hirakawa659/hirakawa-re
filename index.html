@@ -4669,6 +4669,32 @@ function setInitialNewPaperCursor(){
     }, 60);
 }
 
+/* 新規作成直後に、表示された状態のエディタのスクロールを確実に先頭へ戻す。
+   本棚ビュー(display:none)中の o() での scrollTop=0 は無視されるため、表示後にもう一度行う。
+   前の紙の位置(例:4142)が残って新しい短い紙の最大値(例:404)に切り詰められ、
+   それが「保存位置」として記録されてしまうのを防ぐ。 */
+function forceNewPaperScrollToTop(id){
+    const apply = () => {
+        const m = document.querySelector('.m');
+        if(!m || m.clientWidth < 50 || m.clientHeight < 50) return;
+        if(typeof cancelScrollRestore === 'function') cancelScrollRestore();
+        if(typeof allowScrollJump === 'function') allowScrollJump(1500);
+        if(m.scrollTop !== 0) m.scrollTop = 0;
+        lastStableUserScrollTop = 0;
+        lastStableLineIndex = 0;
+        lastStableLineOffset = 0;
+        try{
+            ['app_scroll_state_','app_scroll_'].forEach(k=>{
+                localStorage.removeItem(k+id);
+                sessionStorage.removeItem(k+id);
+            });
+        }catch(_){}
+    };
+    apply();
+    requestAnimationFrame(apply);
+    [60,200,500].forEach(ms=>setTimeout(apply,ms));
+}
+
 function submitCreateModal(){
     try {
         let input=document.getElementById('createModalInput');
@@ -4704,6 +4730,7 @@ function submitCreateModal(){
             if(currentViewMode==='shelf'){
                 showEditorView();
             }
+            forceNewPaperScrollToTop(id);
             if(window.__memoMode){ setTimeout(()=>{ try{ e.focus(); }catch(_){} },60); }
             else setInitialNewPaperCursor();
         }
