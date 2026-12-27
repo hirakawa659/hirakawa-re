@@ -353,9 +353,12 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <button onclick="a(0)" style="flex:1;font-size:11px;white-space:nowrap;padding:4px 2px;background:transparent;color:#000000;font-weight:bold;border:none;box-shadow:none;outline:none;cursor:pointer" title="新しい紙を作成">+紙</button>
 </div>
 <div id="folderBreadcrumb" style="padding:4px 2px 2px 2px;display:flex;align-items:center;width:100%">
-  <button type="button" onclick="u()" style="background:var(--sidebar-bg);border:none;color:var(--sidebar-text);font-weight:bold;font-size:12px;padding:3px 4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;width:100%;text-align:left;touch-action:manipulation;line-height:1.2;border-radius:4px" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="最上層の一覧を表示">
+  <button type="button" onclick="u()" style="background:var(--sidebar-bg);border:none;color:var(--sidebar-text);font-weight:bold;font-size:12px;padding:3px 4px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;flex:1;min-width:0;text-align:left;touch-action:manipulation;line-height:1.2;border-radius:4px" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="最上層の一覧を表示">
     <span id="folderBreadcrumbIcon" style="display:inline-flex;align-items:center"></span>
     <span id="currentFolderLabel">最上層</span>
+  </button>
+  <button type="button" id="collapseAllBtn" onclick="collapseAllFolders()" style="flex-shrink:0;width:28px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--sidebar-bg);border:none;color:var(--sidebar-text);border-radius:4px;cursor:pointer;touch-action:manipulation" onmouseover="this.style.background='var(--sidebar-active-bg)'" onmouseout="this.style.background='var(--sidebar-bg)'" title="展開中のフォルダをすべて畳む" aria-label="展開中のフォルダをすべて畳む">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5 5-5"></path><path d="M7 20l5-5 5 5"></path></svg>
   </button>
 </div>
 </div>
@@ -4300,6 +4303,17 @@ function initTreeDragAndDropTouch(){
         treeActiveDrag = null;
         currentTreeDropAction = null;
     }, {passive: true});
+}
+
+// サイドバーの展開をすべて閉じる（入れ子の中のフォルダも閉じる）
+function collapseAllFolders(){
+    const walk=list=>(list||[]).forEach(it=>{
+        if(it.type!=='folder') return;
+        collapsedFolders.add(it.id);
+        walk(it.children);
+    });
+    walk(rootItemsView());
+    r();
 }
 
 function r(){
