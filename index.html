@@ -11433,6 +11433,8 @@ async function renderDeviceList(){
     const note=document.getElementById('deviceListNote');
     const refreshBtn=document.getElementById('deviceRefreshBtn');
     if(!box) return;
+    // コードで同期中はコード側の一覧を出す
+    if(window.getSyncCode && window.getSyncCode()) return window.renderCodeDeviceList();
     if(deviceListBusy) return;
     deviceListBusy=true;
     const msg=(t,c,extraHtml)=>{ box.innerHTML='<div style="text-align:center;padding:24px 10px;font-size:12px;color:'+(c||'#64748b')+';white-space:pre-wrap">'+escapeHtml(t)+(extraHtml||'')+'</div>'; };
@@ -12997,7 +12999,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
       <button type="button" onclick="closeDeviceModal()" style="background:none;border:none;font-size:18px;cursor:pointer;color:#64748b;padding:0 4px;line-height:1" title="閉じる">✕</button>
     </div>
     <div class="modal-body" style="padding:14px;gap:10px">
-      <div style="font-size:11px;color:#64748b;line-height:1.5">このアカウントでログイン・同期した端末の一覧です（ブラウザごとに別の端末として表示されます）。見覚えのない端末は「削除」で一覧から外せます。</div>
+      <div style="font-size:11px;color:#64748b;line-height:1.5">このアカウント（または同期コード）で同期した端末の一覧です（ブラウザごとに別の端末として表示されます）。見覚えのない端末は「削除」で一覧から外せます。</div>
       <div id="deviceListBox" style="display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow-y:auto"></div>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span id="deviceListNote" style="font-size:10.5px;color:#94a3b8"></span>
@@ -13018,6 +13020,14 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
     <div class="modal-body" style="padding:14px;gap:12px">
       <!-- ログイン中のビュー -->
       <div id="syncLoggedInView" style="display:none;flex-direction:column;gap:12px">
+        <div id="syncCodeBox" style="display:none;flex-direction:column;gap:6px;border:1px solid #86efac;background:#f0fdf4;border-radius:6px;padding:10px">
+          <div id="syncCodeText" style="font-family:monospace;font-size:14px;font-weight:bold;color:#14532d;text-align:center;word-break:break-all;user-select:text"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+            <button type="button" onclick="toggleSyncCodeVisible()" style="background:#f8fafc;color:#1e293b;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer">表示／隠す</button>
+            <button type="button" onclick="copySyncCode()" style="background:#f8fafc;color:#1e293b;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer">コピー</button>
+            <button type="button" onclick="rotateSyncCode()" style="background:#f8fafc;color:#1e293b;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer">コードを作り直す</button>
+          </div>
+        </div>
         <div class="modal-section" style="background:#f0fdf4;border-color:#bbf7d0">
           <div style="display:flex;align-items:center;justify-content:space-between">
             <span style="font-size:11px;font-weight:bold;color:#166534">ログイン中</span>
@@ -13047,7 +13057,7 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 
         <div style="border-top:1px solid #e2e8f0;padding-top:10px;display:flex;justify-content:space-between;align-items:center">
           <span style="font-size:10.5px;color:#64748b">執筆内容は自動同期されます</span>
-          <button type="button" onclick="handleSupabaseLogout()" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer">
+          <button type="button" id="syncLogoutBtn" onclick="handleSupabaseLogout()" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer">
             ログアウト
           </button>
         </div>
@@ -13055,6 +13065,12 @@ if(document.readyState === 'loading') document.addEventListener('DOMContentLoade
 
       <!-- 未ログイン時のビュー（ログイン / 新規登録タブ） -->
       <div id="syncLoggedOutView" style="display:flex;flex-direction:column;gap:10px">
+        <button type="button" onclick="toggleCodeSyncPanel()" style="background:#f0fdf4;color:#166534;border:1px solid #86efac;padding:9px 12px;border-radius:6px;font-size:12.5px;font-weight:bold;cursor:pointer">コードで同期</button>
+        <div id="syncCodePanel" style="display:none;flex-direction:column;gap:8px;border:1px solid #e2e8f0;border-radius:6px;padding:10px">
+          <button type="button" onclick="createSyncCode()" style="background:#f8fafc;color:#1e293b;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer">同期コードを生成（1台目）</button>
+          <input id="syncCodeInput" placeholder="別の端末で作ったコード" autocomplete="off" autocapitalize="characters" spellcheck="false" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:5px;font-size:16px;font-family:monospace;background:#fff">
+          <button type="button" onclick="joinSyncCode()" style="background:#f8fafc;color:#1e293b;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer">このコードで同期（2台目以降）</button>
+        </div>
         <div id="syncLoggedOutNotice" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:8px 10px;font-size:11.5px;color:#1e40af;line-height:1.4">
           未ログイン時はブラウザ内（ローカル）に保存されます。<br>
           ログインすると、別の端末やブラウザとも自動同期できます。
