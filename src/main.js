@@ -27,6 +27,8 @@ import * as Migration from './data/migration.js';
 import * as Backup from './data/backup.js';
 import * as Auth from './cloud/auth.js';
 import * as Sync from './cloud/sync.js';
+import * as SyncCode from './cloud/syncCode.js';
+import * as CodeUi from './cloud/codeUi.js';
 import * as Trash from './management/trash.js';
 import * as Documents from './management/documents.js';
 import * as Grid from './editor/grid.js';
@@ -45,7 +47,7 @@ const STATE_KEYS = new Set([
 ]);
 
 // モジュール版を正として上書きしてよいグループ（クラウド認証・同期）
-const MODULE_WINS_GROUPS = [Auth, Sync];
+const MODULE_WINS_GROUPS = [Auth, Sync, SyncCode, CodeUi];
 
 // インライン側の実装を優先し、無いものだけ補完するグループ
 const FILL_ONLY_GROUPS = [
