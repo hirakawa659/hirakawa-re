@@ -2757,7 +2757,7 @@ function saveAsDocx(){
         const chars = vertical ? getActiveCols(f) : 40;
         const lines = vertical ? clampTateLines(item.vLines) : 36;
         const name = item.name || '原稿';
-        const safeName = name.replace(/[\\/:*?"<>|]/g, '_');
+        const safeName = toSafeFileName(name);
         const text = getStoryPlainText(e.innerHTML);
         const bytes = buildDocx({ title: name, text: text, chars: chars, lines: lines });
         downloadBlobFile(safeName + '.docx', new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
@@ -2923,7 +2923,7 @@ async function saveAsPdf(){
         const chars = vertical ? getActiveCols(f) : 40;
         const lines = vertical ? clampTateLines(item.vLines) : 36;
         const name = item.name || '原稿';
-        const safeName = name.replace(/[\\/:*?"<>|]/g, '_');
+        const safeName = toSafeFileName(name);
         const blob = await buildPdfBlob({ title: name, parts: [getStoryPlainText(e.innerHTML)], chars: chars, lines: lines });
         downloadBlobFile(safeName + '.pdf', blob);
     } catch(err){
@@ -2942,7 +2942,7 @@ async function execFolderSavePdfCombined(){
     if(pdfBusy) return;
     pdfBusy = true;
     try {
-        const folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+        const folderName = toSafeFileName((currentFolderSaveTargetName || '原稿フォルダ'));
         const st = tateItemSettings(g(selected[0].id));
         const blob = await buildPdfBlob({ title: folderName, parts: selected.map(x => x.text), chars: st.chars, lines: st.lines });
         downloadBlobFile(folderName + '_結合.pdf', blob);
@@ -6603,6 +6603,20 @@ function getStoryPlainText(contentHtml){
     return lines.join('\n');
 }
 
+/* ファイル名に使えない文字・Windowsの予約名を避ける */
+function toSafeFileName(name){
+    const s = String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])\s*(\.|$)/i.test(s) ? '_' + s : s;
+}
+
+/* ZIP内の同名を避ける（大文字・小文字の違いも同名扱い） */
+function uniqueFileName(used, base, ext){
+    let name = base + ext;
+    for(let n = 2; used.has(name.toLowerCase()); n++) name = `${base}_(${n})${ext}`;
+    used.add(name.toLowerCase());
+    return name;
+}
+
 function downloadTextFile(filename, text){
     // BOM（\uFEFF）を先頭に付与したUTF-8形式で保存
     // Windowsのメモ帳やWord、各種エディタでの文字コード自動判別ミス（Shift_JIS誤認による文字化け）を確実に防止
@@ -6875,7 +6889,7 @@ function getFolderSaveSelectedItems(){
             let id = cb.dataset.id;
             let customName = input.value.trim();
             if(!customName) customName = input.getAttribute('placeholder') || '無題';
-            let safeName = customName.replace(/[\\/:*?"<>|]/g, '_');
+            let safeName = toSafeFileName(customName);
             let it = g(id);
             if(it){
                 let text = (it.id === f) ? getStoryPlainText(e.innerHTML) : getStoryPlainText(it.content);
@@ -6912,20 +6926,10 @@ function execFolderSaveZip(){
         alert('保存する紙を1枚以上選択してください。');
         return;
     }
-    let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+    let folderName = toSafeFileName((currentFolderSaveTargetName || '原稿フォルダ'));
     // 重複ファイル名の自動回避
-    let nameMap = {};
-    let zipFiles = selected.map(item => {
-        let baseName = item.customName;
-        let finalName = baseName + '.txt';
-        if(nameMap[finalName]){
-            nameMap[finalName]++;
-            finalName = `${baseName}_(${nameMap[finalName]}).txt`;
-        } else {
-            nameMap[finalName] = 1;
-        }
-        return { name: finalName, content: item.text };
-    });
+    const used = new Set();
+    let zipFiles = selected.map(item => ({ name: uniqueFileName(used, item.customName, '.txt'), content: item.text }));
 
     let zipBlob = createZipBlob(zipFiles);
     downloadBlobFile(folderName + '.zip', zipBlob);
@@ -6942,7 +6946,7 @@ function execFolderSaveDocxCombined(){
     let selected = getFolderSaveSelectedItems();
     if(selected.length === 0){ alert('保存する紙を1枚以上選択してください。'); return; }
     try {
-        let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+        let folderName = toSafeFileName((currentFolderSaveTargetName || '原稿フォルダ'));
         let st = tateItemSettings(g(selected[0].id));
         let bytes = buildDocx({ title: folderName, parts: selected.map(x => x.text), chars: st.chars, lines: st.lines });
         downloadBlobFile(folderName + '_結合.docx', new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
@@ -6954,13 +6958,11 @@ function execFolderSaveDocxZip(){
     let selected = getFolderSaveSelectedItems();
     if(selected.length === 0){ alert('保存する紙を1枚以上選択してください。'); return; }
     try {
-        let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
-        let nameMap = {};
+        let folderName = toSafeFileName((currentFolderSaveTargetName || '原稿フォルダ'));
+        const used = new Set();
         let files = selected.map(item => {
             let st = tateItemSettings(g(item.id));
-            let finalName = item.customName + '.docx';
-            if(nameMap[finalName]){ nameMap[finalName]++; finalName = `${item.customName}_(${nameMap[finalName]}).docx`; }
-            else nameMap[finalName] = 1;
+            let finalName = uniqueFileName(used, item.customName, '.docx');
             return { name: finalName, data: buildDocx({ title: item.customName, text: item.text, chars: st.chars, lines: st.lines }) };
         });
         downloadBlobFile(folderName + '_Word.zip', new Blob([tateZip(files)], { type: 'application/zip' }));
@@ -6975,7 +6977,7 @@ function execFolderSaveCombined(){
         alert('保存する紙を1枚以上選択してください。');
         return;
     }
-    let folderName = (currentFolderSaveTargetName || '原稿フォルダ').replace(/[\\/:*?"<>|]/g, '_');
+    let folderName = toSafeFileName((currentFolderSaveTargetName || '原稿フォルダ'));
     let combinedText = selected.map(item => `【${item.customName}】\n\n` + item.text).join('\n\n\n--------------------\n\n\n');
     downloadTextFile(folderName + '_結合.txt', combinedText);
     closeFolderSaveTxtModal();
@@ -6990,7 +6992,7 @@ function saveAsTxt(){
     }
     let item=g(f);
     let name=item?(item.name||'1枚目'):'原稿';
-    let safeName=name.replace(/[\\/:*?"<>|]/g,'_');
+    let safeName=toSafeFileName(name);
     let text=getStoryPlainText(e.innerHTML);
     downloadTextFile(safeName+'.txt', text);
 }
@@ -7008,7 +7010,7 @@ function saveModalItemAsTxt(){
         }else{
             text=getStoryPlainText(it.content);
         }
-        let safeName=(it.name||'1枚目').replace(/[\\/:*?"<>|]/g,'_');
+        let safeName=toSafeFileName((it.name||'1枚目'));
         downloadTextFile(safeName+'.txt', text);
     }else if(it.type==='folder'){
         closeItemModal();
