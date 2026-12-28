@@ -19,6 +19,60 @@ import {
     SCHEMA_VERSION
 } from '../data/storage.js';
 import { getSupabase, currentUser, setSyncStatusBadge } from './auth.js';
+import { getSyncCode, codeRpc, deviceName } from './syncCode.js';
+
+const isCodeMode = () => !currentUser && !!getSyncCode();
+const canSync = () => !!currentUser || !!getSyncCode();
+
+async function fetchRemote(sb) {
+    if (isCodeMode()) {
+        const { data, error } = await codeRpc(sb, 'sync_pull', { p_name: deviceName() });
+        return { data: (data && data[0]) || null, error };
+    }
+    return sb.from('user_novels').select('data, updated_at').eq('user_id', currentUser.id).maybeSingle();
+}
+
+async function writeRemote(sb, payload, nowIso) {
+    if (isCodeMode()) {
+        return codeRpc(sb, 'sync_push', { p_name: deviceName(), p_data: payload, p_updated_at: nowIso });
+    }
+    return sb.from('user_novels').upsert({ user_id: currentUser.id, data: payload, updated_at: nowIso }, { onConflict: 'user_id' });
+}
+
+// コード同期で一度も同期できていない端末は、日時の新旧だけで相手の原稿を上書きしない
+function judge(localData, record) {
+    const comp = compareLocalAndCloud(localData, record);
+    if (isCodeMode() && !parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10) &&
+        !['content_matched', 'no_cloud_data', 'cloud_is_empty', 'local_is_empty'].includes(comp.reason)) {
+        return { status: 'conflict', reason: 'first_code_sync' };
+    }
+    return comp;
+}
+
+export function buildSyncPayload() {
+    const n = parseInt(localStorage.getItem('n_w'), 10);
+    return {
+        schemaVersion: SCHEMA_VERSION,
+        deviceId: getDeviceId(),
+        d: d,
+        f: f,
+        sw: (!isNaN(n) && n >= 18 && n <= 100) ? n : 30,
+        timestamp: Date.now()
+    };
+}
+
+export function resetSyncBaseline() {
+    if (cloudSyncTimeout) clearTimeout(cloudSyncTimeout);
+    localStorage.removeItem('n_base_cloud_sync_time');
+    lastSyncedUpdatedAt = null;
+    dismissedConflictKey = null;
+}
+
+export function markSynced(nowIso) {
+    lastSyncTimestamp = new Date(nowIso);
+    localStorage.setItem('n_base_cloud_sync_time', String(lastSyncTimestamp.getTime()));
+    lastSyncedUpdatedAt = d.updatedAt || null;
+}
 
 export let cloudSyncTimeout = null;
 export let lastSyncTimestamp = null;
@@ -154,7 +208,7 @@ export function compareLocalAndCloud(localData, cloudRecord) {
 }
 
 export function scheduleCloudSync() {
-    if (!currentUser) return; // 未ログイン時は同期保留
+    if (!canSync()) return; // 未ログイン時は同期保留
     // 前回の同期から原稿の中身が変わっていなければ、同期中表示にも送信にもしない
     // （ノートを開き直すだけで s() 経由でここが呼ばれ、同期処理が走りすぎていた）
     if (d && d.updatedAt && d.updatedAt === lastSyncedUpdatedAt) return;
@@ -189,19 +243,15 @@ function pushFailureMessage(res) {
  */
 export async function pushToCloud(isForce = false) {
     const sb = getSupabase();
-    if (!sb || !currentUser) return { success: false, reason: 'not_logged_in' };
+    if (!sb || !canSync()) return { success: false, reason: 'not_logged_in' };
     try {
         setSyncStatusBadge('syncing');
 
         // 楽観的排他チェック: 事前に他端末でクラウドが更新されていないか確認
         if (!isForce) {
             const baseCloudSyncMs = parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10);
-            if (baseCloudSyncMs > 0) {
-                const { data: remoteRecord, error: checkError } = await sb
-                    .from('user_novels')
-                    .select('data, updated_at')
-                    .eq('user_id', currentUser.id)
-                    .maybeSingle();
+            if (baseCloudSyncMs > 0 || isCodeMode()) {
+                const { data: remoteRecord, error: checkError } = await fetchRemote(sb);
 
                 // 確認に失敗したら送信しない
                 if (checkError) {
@@ -210,7 +260,7 @@ export async function pushToCloud(isForce = false) {
                 }
 
                 if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
-                    const comp = compareLocalAndCloud(d, remoteRecord);
+                    const comp = judge(d, remoteRecord);
                     if (comp.status === 'identical') {
                         // すでにクラウドと同じ内容：送信しない
                         const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
@@ -254,22 +304,7 @@ export async function pushToCloud(isForce = false) {
         const l = document.getElementById('l');
         const nowIso = new Date().toISOString();
         const nowMs = Date.now();
-        const payload = {
-            schemaVersion: SCHEMA_VERSION,
-            deviceId: getDeviceId(),
-            d: d,
-            f: f,
-            sw: (function(){ const n = parseInt(localStorage.getItem('n_w'), 10); return (!isNaN(n) && n >= 18 && n <= 100) ? n : 30; })(),
-            timestamp: nowMs
-        };
-
-        const { error } = await sb
-            .from('user_novels')
-            .upsert({
-                user_id: currentUser.id,
-                data: payload,
-                updated_at: nowIso
-            }, { onConflict: 'user_id' });
+        const { error } = await writeRemote(sb, buildSyncPayload(), nowIso);
 
         if (error) {
             console.error('Supabase push error:', error);
@@ -295,14 +330,10 @@ export async function pushToCloud(isForce = false) {
  */
 export async function pullFromCloud(isManual = false) {
     const sb = getSupabase();
-    if (!sb || !currentUser) return;
+    if (!sb || !canSync()) return;
     try {
         setSyncStatusBadge('syncing');
-        const { data, error } = await sb
-            .from('user_novels')
-            .select('data, updated_at')
-            .eq('user_id', currentUser.id)
-            .maybeSingle();
+        const { data, error } = await fetchRemote(sb);
 
         if (error) {
             console.error('Supabase pull error:', error);
@@ -317,7 +348,7 @@ export async function pullFromCloud(isManual = false) {
             return;
         }
 
-        const comp = compareLocalAndCloud(d, data);
+        const comp = judge(d, data);
 
         if (comp.status === 'identical') {
             const cloudMs = new Date(data.updated_at || data.data.timestamp || Date.now()).getTime();

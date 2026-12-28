@@ -2,6 +2,7 @@
  * Supabase 認証・アカウント管理・パスワードリセット
  */
 import { pushToCloud, pullFromCloud, formatSyncDate } from './sync.js';
+import { getSyncCode } from './syncCode.js';
 
 export const SUPABASE_PROJECT_URL = "https://eqzyrsziwgmlanmztivu.supabase.co";
 export const SUPABASE_ANON_PUBLIC_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVxenlyc3ppd2dtbGFubXp0aXZ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NDE0NzgsImV4cCI6MjEwNTMxNzQ3OH0.ej_Yk_IHC1YimO_OzPUDpbF-XqHSM8XszyeD1LbJIdc";
@@ -91,6 +92,7 @@ export async function initSupabaseAuth() {
             currentUser = null;
             if (!isPasswordRecoveryMode && !isRecoveryUrl) {
                 updateSyncUiState();
+                if (getSyncCode()) await pullFromCloud(false);
             }
         }
     } catch (err) {
@@ -113,7 +115,15 @@ export function updateSyncUiState(lastSyncTimestamp = null) {
         return;
     }
 
-    if (currentUser) {
+    const code = currentUser ? null : getSyncCode();
+    const codeBox = document.getElementById('syncCodeBox');
+    if (codeBox) codeBox.style.display = code ? 'flex' : 'none';
+    const codeText = document.getElementById('syncCodeText');
+    if (codeText) { codeText.dataset.visible = '0'; codeText.textContent = '●●●●●-●●●●●-●●●●●-●●●●●'; }
+    const logoutBtn = document.getElementById('syncLogoutBtn');
+    if (logoutBtn) logoutBtn.textContent = code ? '同期を解除' : 'ログアウト';
+
+    if (currentUser || code) {
         if (iconEl) iconEl.textContent = '☁️';
         if (textEl) {
             textEl.textContent = '同期済';
@@ -121,7 +131,7 @@ export function updateSyncUiState(lastSyncTimestamp = null) {
         }
         if (loggedInView) loggedInView.style.display = 'flex';
         if (loggedOutView) loggedOutView.style.display = 'none';
-        if (emailEl) emailEl.textContent = currentUser.email || 'ログイン中';
+        if (emailEl) emailEl.textContent = currentUser ? (currentUser.email || 'ログイン中') : 'コードで同期中';
         if (badgeEl) {
             badgeEl.textContent = '☁️ 接続中 (自動同期有効)';
             badgeEl.style.color = '#15803d';
@@ -146,7 +156,7 @@ export function setSyncStatusBadge(status, message, lastSyncTimestamp = null) {
     const badgeEl = document.getElementById('syncStatusBadge');
     const lastTimeEl = document.getElementById('syncLastTimeText');
 
-    if (!currentUser) {
+    if (!currentUser && !getSyncCode()) {
         if (iconEl) iconEl.textContent = '☁️';
         if (textEl) {
             textEl.textContent = '未ログイン';
@@ -501,6 +511,7 @@ export async function handleAuthSubmit(event) {
 }
 
 export async function handleSupabaseLogout() {
+    if (!currentUser && getSyncCode()) return window.leaveSyncCode();
     const sb = getSupabase();
     if (!sb) return;
     if (!confirm('ログアウトしますか？\n（ログアウトしても端末内のデータは保持されます）')) return;
