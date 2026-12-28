@@ -32,17 +32,24 @@ async function fetchRemote(sb) {
     return sb.from('user_novels').select('data, updated_at').eq('user_id', currentUser.id).maybeSingle();
 }
 
-async function writeRemote(sb, payload, nowIso) {
+async function writeRemote(sb, payload, nowIso, seen) {
     if (isCodeMode()) {
         return codeRpc(sb, 'sync_push', { p_name: deviceName(), p_data: payload, p_updated_at: nowIso });
     }
-    return sb.from('user_novels').upsert({ user_id: currentUser.id, data: payload, updated_at: nowIso }, { onConflict: 'user_id' });
+    const row = { user_id: currentUser.id, data: payload, updated_at: nowIso };
+    if (seen === undefined) return sb.from('user_novels').upsert(row, { onConflict: 'user_id' }); // 強制上書き
+    if (seen === null) {
+        const res = await sb.from('user_novels').insert(row);
+        return res.error && res.error.code === '23505' ? { changed: true } : res;
+    }
+    const res = await sb.from('user_novels').update(row).eq('user_id', currentUser.id).eq('updated_at', seen).select('user_id');
+    return !res.error && !(res.data || []).length ? { changed: true } : res;
 }
 
-// コード同期で一度も同期できていない端末は、日時の新旧だけで相手の原稿を上書きしない
+// 一度も同期できていない端末は、日時の新旧だけで相手の原稿を上書きしない
 function judge(localData, record) {
     const comp = compareLocalAndCloud(localData, record);
-    if (isCodeMode() && !parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10) &&
+    if (!parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10) &&
         !['content_matched', 'no_cloud_data', 'cloud_is_empty', 'local_is_empty'].includes(comp.reason)) {
         return { status: 'conflict', reason: 'first_code_sync' };
     }
@@ -241,55 +248,63 @@ function pushFailureMessage(res) {
  * クラウドへの保存
  * @param {boolean} isForce 強制上書きフラグ（競合解決時や手動保存時）
  */
-export async function pushToCloud(isForce = false) {
+export function pushToCloud(isForce = false) {
+    // 送信は1件ずつ（自分の送信どうしが競合扱いにならないように）
+    const run = pushQueue.then(() => pushToCloudNow(isForce, 0));
+    pushQueue = run.catch(() => {});
+    return run;
+}
+let pushQueue = Promise.resolve();
+
+async function pushToCloudNow(isForce, retry) {
     const sb = getSupabase();
     if (!sb || !canSync()) return { success: false, reason: 'not_logged_in' };
     try {
         setSyncStatusBadge('syncing');
 
         // 楽観的排他チェック: 事前に他端末でクラウドが更新されていないか確認
+        let seen; // 確認時点のクラウドの版（null = 行がまだない）
         if (!isForce) {
-            const baseCloudSyncMs = parseInt(localStorage.getItem('n_base_cloud_sync_time') || '0', 10);
-            if (baseCloudSyncMs > 0 || isCodeMode()) {
-                const { data: remoteRecord, error: checkError } = await fetchRemote(sb);
+            const { data: remoteRecord, error: checkError } = await fetchRemote(sb);
 
-                // 確認に失敗したら送信しない
-                if (checkError) {
-                    setSyncStatusBadge('error', checkError.message);
-                    return { success: false, error: checkError };
+            // 確認に失敗したら送信しない
+            if (checkError) {
+                setSyncStatusBadge('error', checkError.message);
+                return { success: false, error: checkError };
+            }
+
+            seen = remoteRecord ? remoteRecord.updated_at : null;
+
+            if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
+                const comp = judge(d, remoteRecord);
+                if (comp.status === 'identical') {
+                    // すでにクラウドと同じ内容：送信しない
+                    const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
+                    localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+                    lastSyncedUpdatedAt = d.updatedAt || null;
+                    lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
+                    setSyncStatusBadge('synced', null, lastSyncTimestamp);
+                    return { success: true, skipped: 'identical' };
                 }
-
-                if (remoteRecord && remoteRecord.data && remoteRecord.data.d) {
-                    const comp = judge(d, remoteRecord);
-                    if (comp.status === 'identical') {
-                        // すでにクラウドと同じ内容：送信しない
-                        const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
-                        localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
-                        lastSyncedUpdatedAt = d.updatedAt || null;
-                        lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
-                        setSyncStatusBadge('synced', null, lastSyncTimestamp);
-                        return { success: true, skipped: 'identical' };
-                    }
-                    if (comp.status === 'cloud_newer') {
-                        // この端末では未編集で、他の端末だけが更新された状態。競合ではないので
-                        // 画面は出さず、安全バックアップを取ってクラウドの内容を取り込む
-                        // （いま開いているノートはそのまま開いておく）
-                        saveSafetySnapshot('before_cloud_pull');
-                        applyCloudDataToLocal(remoteRecord, f);
-                        const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
-                        localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
-                        lastSyncedUpdatedAt = d.updatedAt || null;
-                        lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
-                        setSyncStatusBadge('synced', null, lastSyncTimestamp);
-                        return { success: true, skipped: 'cloud_newer_applied' };
-                    }
-                    if (comp.status === 'conflict') {
-                        logConflict('push', comp, d, remoteRecord);
-                        setSyncStatusBadge('conflict', '他端末で新しい更新が見つかりました');
-                        saveSafetySnapshot('conflict_local_state');
-                        openConflictModal(d, remoteRecord);
-                        return { success: false, reason: 'conflict_detected' };
-                    }
+                if (comp.status === 'cloud_newer') {
+                    // この端末では未編集で、他の端末だけが更新された状態。競合ではないので
+                    // 画面は出さず、安全バックアップを取ってクラウドの内容を取り込む
+                    // （いま開いているノートはそのまま開いておく）
+                    saveSafetySnapshot('before_cloud_pull');
+                    applyCloudDataToLocal(remoteRecord, f);
+                    const cloudMs = new Date(remoteRecord.updated_at || remoteRecord.data.timestamp || Date.now()).getTime();
+                    localStorage.setItem('n_base_cloud_sync_time', String(cloudMs));
+                    lastSyncedUpdatedAt = d.updatedAt || null;
+                    lastSyncTimestamp = new Date(remoteRecord.updated_at || Date.now());
+                    setSyncStatusBadge('synced', null, lastSyncTimestamp);
+                    return { success: true, skipped: 'cloud_newer_applied' };
+                }
+                if (comp.status === 'conflict') {
+                    logConflict('push', comp, d, remoteRecord);
+                    setSyncStatusBadge('conflict', '他端末で新しい更新が見つかりました');
+                    saveSafetySnapshot('conflict_local_state');
+                    openConflictModal(d, remoteRecord);
+                    return { success: false, reason: 'conflict_detected' };
                 }
             }
         }
@@ -304,7 +319,15 @@ export async function pushToCloud(isForce = false) {
         const l = document.getElementById('l');
         const nowIso = new Date().toISOString();
         const nowMs = Date.now();
-        const { error } = await writeRemote(sb, buildSyncPayload(), nowIso);
+        const { error, changed } = await writeRemote(sb, buildSyncPayload(), nowIso, seen);
+
+        if (changed) {
+            // 確認後に他の端末が保存した：読み直して判定し直す
+            if (retry < 1) return pushToCloudNow(false, retry + 1);
+            const busy = { message: '他の端末の保存と重なりました。もう一度お試しください。' };
+            setSyncStatusBadge('error', busy.message);
+            return { success: false, error: busy };
+        }
 
         if (error) {
             console.error('Supabase push error:', error);
@@ -344,7 +367,7 @@ export async function pullFromCloud(isManual = false) {
 
         if (!data || !data.data || !data.data.d || !Array.isArray(data.data.d.r)) {
             // クラウドにデータがまだ存在しない場合はローカルデータを初登録
-            await pushToCloud(true);
+            await pushToCloud(false);
             return;
         }
 
@@ -369,7 +392,7 @@ export async function pullFromCloud(isManual = false) {
                     '（古いクラウドデータでローカルを上書きすることは防止されました）'
                 );
                 if (proceed) {
-                    const res = await pushToCloud(true);
+                    const res = await pushToCloud(false);
                     if (res && res.success) {
                         alert('ローカルの最新原稿をクラウドに保存しました。');
                     } else {
@@ -378,7 +401,7 @@ export async function pullFromCloud(isManual = false) {
                 }
             } else {
                 // 自動同期時：ローカルの最新状態をクラウドへ安全にプッシュ
-                await pushToCloud(true);
+                await pushToCloud(false);
             }
             return;
         }
