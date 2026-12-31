@@ -383,10 +383,11 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
 <div id="mainArea" style="flex:1;display:flex;flex-direction:column;height:100%;min-width:0;overflow:hidden;position:relative">
 <!-- Shelf (GoodNotes-like Notebook & Folder Grid) View -->
 <div id="shelfView" class="shelf-view-container">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:var(--shelf-bg, #fafbfc);border-bottom:1px solid var(--sidebar-border, #e2e8f0);flex-shrink:0;gap:8px;position:sticky;top:0;z-index:10">
-    <div id="shelfBreadcrumbs" style="display:flex;align-items:center;gap:6px;min-width:0;flex:1"></div>
-    <div id="shelfHeaderControls" style="display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-shrink:0">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:var(--shelf-bg, #fafbfc);border-bottom:1px solid var(--sidebar-border, #e2e8f0);flex-shrink:0;gap:8px;position:sticky;top:0;z-index:10;flex-wrap:wrap">
+    <div id="shelfBreadcrumbs" style="display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 260px"></div>
+    <div id="shelfHeaderControls" style="display:flex;flex-direction:column;align-items:flex-end;align-self:flex-start;gap:6px;flex-shrink:0;margin-left:auto">
       <button id="shelfFolderSettingsBtn" type="button" onclick="onShelfFolderSettingsClick(event)" style="font-size:11px;padding:2px 4px;line-height:1.2;cursor:pointer;font-weight:600;background:transparent;color:#000000;border:none;box-shadow:none;outline:none" title="フォルダの設定・名前変更・削除">フォルダの設定</button>
+      <div id="shelfMemoBtns" class="item-memo-row"></div>
     </div>
   </div>
   <div style="flex:1 0 auto;padding:14px 20px 80px 20px;display:flex;flex-direction:column;gap:18px;align-content:flex-start">
@@ -1502,7 +1503,7 @@ function renderShelfView(){
         `;
     }
 
-    if(window.renderShelfMemoButtons) renderShelfMemoButtons(breadcrumbsEl.firstElementChild, folderItem ? folderItem.id : null);
+    if(window.renderShelfMemoButtons) renderShelfMemoButtons(folderItem ? folderItem.id : null);
 
     let items = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : rootItemsView();
     let subfolders = items.filter(it => it.type === 'folder');
