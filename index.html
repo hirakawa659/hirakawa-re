@@ -462,7 +462,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
     </div>
     <button id="paperSettingBtn" type="button" onclick="if(f)openItemModal(f, event)" style="font-size:11px;padding:2px 6px;line-height:1.2;cursor:pointer;font-weight:600;background:transparent;color:var(--text-color,#334155);border:1px solid var(--sidebar-border,#cbd5e1);border-radius:4px;white-space:nowrap;flex-shrink:0;opacity:0.85" title="紙の設定・タイトル変更・削除">紙の設定</button>
   </div>
-  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;margin-top:2px">
+  <div style="display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;margin-top:2px;flex-wrap:wrap;gap:4px">
     <div id="k" class="story-count-display">
       <div style="display:flex;align-items:center;gap:4px;line-height:1.2;font-size:11px">
         <span style="font-weight:bold;font-size:11.5px;color:var(--text-color,#0f172a)">0文字</span>
@@ -475,6 +475,7 @@ body.memo-mode #e div,body.memo-mode #e p{min-height:1.75em!important;line-heigh
         <span style="font-size:9px;color:#94a3b8;font-weight:normal;cursor:help">(定義注意)</span>
       </div>
     </div>
+    <div id="editorMemoBtns" class="item-memo-row" style="margin-left:auto"></div>
   </div>
 </div>
 
@@ -1501,6 +1502,8 @@ function renderShelfView(){
         `;
     }
 
+    if(window.renderShelfMemoButtons) renderShelfMemoButtons(breadcrumbsEl.firstElementChild, folderItem ? folderItem.id : null);
+
     let items = currentShelfFolderId ? (g(currentShelfFolderId)?.children || []) : rootItemsView();
     let subfolders = items.filter(it => it.type === 'folder');
     let notes = items.filter(it => it.type === 'file');
@@ -1686,6 +1689,7 @@ function updateCurrentStoryDisplay(){
         titleEl.textContent=item?(item.name||'無題'):'（紙未選択）';
         titleEl.title=item?`現在の紙: ${item.name}`:'';
     }
+    if(window.renderEditorMemoButtons) renderEditorMemoButtons();
 }
 window.onload=async()=>{
     // 原稿の読み込みが終わるまで入力させない
@@ -13605,5 +13609,6 @@ try{
 }catch(err){ console.error('入力ログの初期化に失敗:', err); }
 })();
 </script>
+<script src="src/ui/itemMemos.js"></script>
 </body></html>
 
