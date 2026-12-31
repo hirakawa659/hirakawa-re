@@ -144,12 +144,9 @@
     else box.textContent = '';
   };
 
-  window.renderShelfMemoButtons = function (parent, folderId) {
-    if (!parent) return;
-    const box = document.createElement('div');
-    box.className = 'item-memo-row';
-    parent.appendChild(box);
-    paintButtons(box, folderId);
+  window.renderShelfMemoButtons = function (folderId) {
+    const box = document.getElementById('shelfMemoBtns');
+    if (box) paintButtons(box, folderId);
   };
 
   const style = document.createElement('style');
