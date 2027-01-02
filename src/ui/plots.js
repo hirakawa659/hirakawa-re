@@ -223,17 +223,20 @@
         }
         draggable(row, node, nodes);
 
-        // 矢印と追加ボタン。(新)=同じ階層の次へ、(中)=章・節の中の先頭へ
+        // 矢印と追加ボタン。押した矢印のすぐ次に入る
         const gap = el('div', 'pl-gap');
         const btns = el('div', 'pl-gap-btns');
-        const button = (label, fn) => { const b = el('button', '', label); b.onclick = fn; btns.appendChild(b); };
-        const after = () => nodes.indexOf(node) + 1;
-        button('+節(新)', () => addTo(nodes, newDir(), null, after()));
-        button('+展開(新)', () => addTo(nodes, { t: '', c: '' }, null, after()));
-        if (node.k) {
-          button('+節(中)', () => addTo(node.k, newDir(), node.id, 0));
-          button('+展開(中)', () => addTo(node.k, { t: '', c: '' }, node.id, 0));
-        }
+        const button = (label, make) => {
+          const b = el('button', '', label);
+          b.onclick = () => {
+            // 開いている章・節の下は中の先頭、それ以外はすぐ後ろ
+            if (node.k && !closed.has(node.id)) addTo(node.k, make(), node.id, 0);
+            else addTo(nodes, make(), null, nodes.indexOf(node) + 1);
+          };
+          btns.appendChild(b);
+        };
+        button('+節', newDir);
+        button('+展開', () => ({ t: '', c: '' }));
         gap.append(el('span', 'pl-arrow', '↓'), btns);
         row.after(gap);
       });
