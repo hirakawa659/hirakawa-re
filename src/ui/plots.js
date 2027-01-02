@@ -7,13 +7,18 @@
   let timer = null;
 
   const read = (id) => (id ? g(id)?.plots : getMemoRootItem(false)?.rootPlots) || {};
-  const cards = (id, i) => (read(id)[i] || []).map((x) => ({ t: x.t || '', c: x.c || '' }));
+  // 展開は {t, c}、章・節は {t, id, k:[中身]}
+  const copy = (x) => (x.k ? { t: x.t || '', id: x.id, k: x.k.map(copy) } : { t: x.t || '', c: x.c || '' });
+  const cards = (id, i) => (read(id)[i] || []).map(copy);
+  const FOLD = 'plot_collapsed';
+  const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD)) || []); } catch { return new Set(); } };
+  const keepFolded = (set) => { try { localStorage.setItem(FOLD, JSON.stringify([...set])); } catch { /* 保存できなくても動作は続ける */ } };
 
   function write(id, i, list) {
     const item = id ? g(id) : getMemoRootItem(true);
     if (!item) return false;
     const key = id ? 'plots' : 'rootPlots';
-    item[key] = { ...item[key], [i]: list.map((x) => ({ ...x })) };
+    item[key] = { ...item[key], [i]: list.map(copy) };
     clearTimeout(timer);
     timer = setTimeout(flush, 500);
     return true;
@@ -52,34 +57,30 @@
     const shut = el('button', '', '閉じる');
     head.append(el('b', '', 'プロット' + (index + 1) + '　' + (id ? g(id)?.name || '無題' : '最上層')), shut);
     const body = el('div', 'pl-body');
-    const add = el('button', 'pl-add', '＋ 展開を追加');
-    panel.append(head, body, add);
+    const foot = el('div', 'pl-foot');
+    const addDir = el('button', '', '＋ 章・節を追加');
+    const add = el('button', '', '＋ 展開を追加');
+    const fold = el('button', '', '枝を畳む');
+    foot.append(addDir, add, fold);
+    panel.append(head, body, foot);
     back.appendChild(panel);
 
     let list = cards(id, index);
     let base = JSON.stringify(list);
+    const closed = folded();
+    const newDir = () => ({ t: '', id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), k: [] });
 
     function save() {
-      // 開いている間に同期で変わっていたら、相手の分を消さずに後ろへ残す
+      // 開いている間に同期で変わっていたら、相手が変えた分を消さずに後ろへ残す
       const stored = cards(id, index);
       let merged = false;
       if (JSON.stringify(stored) !== base) {
-        const mine = new Set(list.map((x) => JSON.stringify(x)));
-        stored.filter((x) => !mine.has(JSON.stringify(x))).forEach((x) => { list.push(x); merged = true; });
+        const known = new Set([...JSON.parse(base), ...list].map((x) => JSON.stringify(x)));
+        stored.filter((x) => !known.has(JSON.stringify(x))).forEach((x) => { list.push(x); merged = true; });
       }
       if (!write(id, index, list)) { alert('保存先が見つかりません。内容をコピーしてから閉じてください。'); return; }
       base = JSON.stringify(list);
       if (merged) draw();
-    }
-
-    function field(card, key, tag, label) {
-      const wrap = el('label', 'pl-field', label);
-      const input = el('textarea');
-      input.value = card[key];
-      input.rows = tag;
-      input.oninput = () => { card[key] = input.value; grow(input); save(); };
-      wrap.appendChild(input);
-      return wrap;
     }
 
     // 入力欄を文字量に合わせた高さにする
@@ -89,86 +90,153 @@
       area.style.height = area.scrollHeight + 'px';
       body.scrollTop = top;
     }
+    const growAll = () => body.querySelectorAll('textarea').forEach(grow);
 
-    function draw() {
-      body.textContent = '';
-      list.forEach((card) => {
-        const box = el('div', 'pl-card');
-        const main = el('div', 'pl-main');
+    function field(node, key, rows, label, hint) {
+      const wrap = el('label', 'pl-field', label);
+      const input = el('textarea');
+      input.value = node[key];
+      input.rows = rows;
+      if (hint) input.placeholder = hint;
+      input.oninput = () => { node[key] = input.value; grow(input); save(); };
+      wrap.appendChild(input);
+      return wrap;
+    }
+
+    // 長押しでつかんで移動（上側=前へ／下側=後ろへ／章・節の中央=中へ）
+    function draggable(row, node, siblings) {
+      let dragging = false;
+      let drop = null;
+      const clear = () => body.querySelectorAll('.before,.after,.inside').forEach((n) => n.classList.remove('before', 'after', 'inside'));
+      row.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
+      row.oncontextmenu = (e) => { if (dragging) e.preventDefault(); };
+      row.onpointerdown = (ev) => {
+        const t = ev.target;
+        if (ev.button > 0 || t.tagName === 'BUTTON' || t === document.activeElement) return;
+        const wait = setTimeout(() => {
+          dragging = true;
+          document.activeElement?.blur();
+          row.classList.add('drag');
+        }, 350);
+        const move = (e) => {
+          if (e.pointerId !== ev.pointerId) return;
+          if (!dragging) {
+            if (Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) > 8) end(e);
+            return;
+          }
+          e.preventDefault();
+          clear();
+          drop = null;
+          const area = body.getBoundingClientRect();
+          if (e.clientY < area.top + 40) body.scrollTop -= 12;
+          if (e.clientY > area.bottom - 40) body.scrollTop += 12;
+          const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pl-row');
+          if (!over || !body.contains(over)) return;
+          // 自分自身と自分の中へは移動できない
+          if (row.parentNode.contains(over)) return;
+          const r = over.getBoundingClientRect();
+          const y = (e.clientY - r.top) / r.height;
+          const where = over.node.k && y > 0.25 && y < 0.75 ? 'inside' : y < 0.5 ? 'before' : 'after';
+          over.classList.add(where);
+          drop = { over, where };
+        };
+        const end = (e) => {
+          if (e.pointerId !== ev.pointerId) return;
+          clearTimeout(wait);
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', end);
+          window.removeEventListener('pointercancel', end);
+          if (!dragging) return;
+          dragging = false;
+          row.classList.remove('drag');
+          clear();
+          if (!drop || e.type === 'pointercancel') return;
+          const { over, where } = drop;
+          siblings.splice(siblings.indexOf(node), 1);
+          if (where === 'inside') {
+            over.node.k.push(node);
+            closed.delete(over.node.id);
+            keepFolded(closed);
+          } else {
+            over.siblings.splice(over.siblings.indexOf(over.node) + (where === 'after' ? 1 : 0), 0, node);
+          }
+          save();
+          draw();
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+      };
+    }
+
+    function addTo(target, node, dirId) {
+      target.push(node);
+      if (dirId) { closed.delete(dirId); keepFolded(closed); }
+      save();
+      draw();
+    }
+
+    function render(nodes, parent) {
+      nodes.forEach((node) => {
+        const wrap = el('div', 'pl-node');
+        const row = el('div', 'pl-row ' + (node.k ? 'pl-dir' : 'pl-card'));
+        row.node = node;
+        row.siblings = nodes;
         const del = el('button', 'pl-del', '×');
-        main.append(field(card, 't', 1, '展開：'), field(card, 'c', 2, '内容：'));
         del.onclick = () => {
-          if ((card.t || card.c) && !confirm('この展開を削除しますか？')) return;
-          list.splice(list.indexOf(card), 1);
+          const filled = node.k ? node.t || node.k.length : node.t || node.c;
+          if (filled && !confirm(node.k ? 'この章・節を中身ごと削除しますか？' : 'この展開を削除しますか？')) return;
+          nodes.splice(nodes.indexOf(node), 1);
           // 削除は相手の分と混ぜずにそのまま保存
           write(id, index, list); base = JSON.stringify(list); draw();
         };
-
-        // 長押しでつかんで上下に並び替え（入力中の欄は除く）
-        let dragging = false;
-        box.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
-        box.oncontextmenu = (e) => { if (dragging) e.preventDefault(); };
-        box.onpointerdown = (ev) => {
-          const t = ev.target;
-          if (ev.button > 0 || t === del || t === document.activeElement) return;
-          let wait = null;
-          const start = () => {
-            dragging = true;
-            document.activeElement?.blur();
-            box.classList.add('drag');
+        const main = el('div', 'pl-main');
+        wrap.appendChild(row);
+        parent.appendChild(wrap);
+        if (!node.k) {
+          main.append(field(node, 't', 1, '展開：'), field(node, 'c', 2, '内容：'));
+          row.append(main, del);
+        } else {
+          const isClosed = closed.has(node.id);
+          const toggle = el('button', 'pl-toggle', isClosed ? '▶' : '▼');
+          toggle.onclick = () => {
+            if (isClosed) closed.delete(node.id); else closed.add(node.id);
+            keepFolded(closed); draw();
           };
-          const move = (e) => {
-            if (e.pointerId !== ev.pointerId) return;
-            if (!dragging) {
-              // 長押しの前に動いたらスクロールとみなす
-              if (Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) > 8) end();
-              return;
-            }
-            e.preventDefault();
-            const others = [...body.children].filter((n) => n !== box);
-            const next = others.find((n) => {
-              const r = n.getBoundingClientRect();
-              return e.clientY < r.top + r.height / 2;
-            });
-            // つかんでいる要素は動かさず、周りを動かす
-            if ((next || null) !== box.nextElementSibling) {
-              const at = next ? others.indexOf(next) : others.length;
-              others.slice(0, at).forEach((n) => body.insertBefore(n, box));
-              others.slice(at).forEach((n) => body.appendChild(n));
-            }
-            const r = body.getBoundingClientRect();
-            if (e.clientY < r.top + 40) body.scrollTop -= 12;
-            if (e.clientY > r.bottom - 40) body.scrollTop += 12;
-          };
-          const end = (e) => {
-            if (e && e.pointerId !== ev.pointerId) return;
-            clearTimeout(wait);
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', end);
-            window.removeEventListener('pointercancel', end);
-            if (!dragging) return;
-            dragging = false;
-            box.classList.remove('drag');
-            const order = [...body.children].map((n) => n.card);
-            if (order.some((x, k) => x !== list[k])) { list = order; save(); }
-          };
-          window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', end);
-          window.addEventListener('pointercancel', end);
-          wait = setTimeout(start, 350);
-        };
-        box.card = card;
-        box.append(main, del);
-        body.appendChild(box);
+          main.append(field(node, 't', 1, '', '章・節の名前'));
+          row.append(toggle, main, del);
+          if (!isClosed) {
+            const kids = el('div', 'pl-kids');
+            wrap.appendChild(kids);
+            render(node.k, kids);
+            const tools = el('div', 'pl-tools');
+            const d2 = el('button', '', '＋ 節');
+            const c2 = el('button', '', '＋ 展開');
+            d2.onclick = () => addTo(node.k, newDir(), node.id);
+            c2.onclick = () => addTo(node.k, { t: '', c: '' }, node.id);
+            tools.append(d2, c2);
+            kids.appendChild(tools);
+          }
+        }
+        draggable(row, node, nodes);
       });
-      body.querySelectorAll('textarea').forEach(grow);
+    }
+
+    function draw() {
+      const top = body.scrollTop;
+      body.textContent = '';
+      render(list, body);
+      growAll();
+      body.scrollTop = top;
     }
 
     const vv = window.visualViewport;
-    const fit = () => { if (vv) { back.style.top = vv.offsetTop + 'px'; back.style.height = vv.height + 'px'; } body.querySelectorAll('textarea').forEach(grow); };
-    add.onclick = () => {
-      list.push({ t: '', c: '' }); save(); draw();
-      body.scrollTop = body.scrollHeight;
+    const fit = () => { if (vv) { back.style.top = vv.offsetTop + 'px'; back.style.height = vv.height + 'px'; } growAll(); };
+    add.onclick = () => { addTo(list, { t: '', c: '' }); body.scrollTop = body.scrollHeight; };
+    addDir.onclick = () => { addTo(list, newDir()); body.scrollTop = body.scrollHeight; };
+    fold.onclick = () => {
+      const walk = (nodes) => nodes.forEach((n) => { if (n.k) { closed.add(n.id); walk(n.k); } });
+      walk(list); keepFolded(closed); draw();
     };
     shut.onclick = () => {
       flush();
@@ -217,16 +285,26 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-panel{width:min(640px,100%);display:flex;flex-direction:column;background:var(--paper-bg,#fff);color:var(--text-color,#0f172a);border-radius:12px;overflow:hidden}
 .pl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--sidebar-border,#cbd5e1)}
 .pl-body{flex:1;min-height:0;overflow-y:auto;padding:12px}
-.pl-card{flex-shrink:0;display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;position:relative;margin-bottom:26px;-webkit-touch-callout:none}
-.pl-card :not(input):not(textarea){-webkit-user-select:none;user-select:none}
-.pl-card:not(:last-child)::after{content:'↓';position:absolute;left:50%;bottom:-25px;font-size:18px;line-height:24px;color:#64748b}
-.pl-card.drag{background:#fef3c7;border-color:#d97706}
+.pl-row{display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;-webkit-touch-callout:none}
+.pl-row :not(textarea){-webkit-user-select:none;user-select:none}
+.pl-node{position:relative;margin-bottom:26px}
+.pl-node:has(+ .pl-node)>.pl-card::after{content:'↓';position:absolute;left:50%;bottom:-25px;font-size:18px;line-height:24px;color:#64748b}
+.pl-dir{background:rgba(100,116,139,.14);align-items:center}
+.pl-kids{margin:8px 0 0 9px;padding-left:10px;border-left:2px solid #94a3b8}
+.pl-tools,.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
+.pl-tools button{font-size:12px;padding:4px 10px}
+.pl-foot{padding:8px 12px 12px}
+.pl-foot button{flex:1;padding:8px;white-space:nowrap}
+.pl-toggle{border:0;background:transparent;color:inherit;padding:0 10px;align-self:stretch}
+.pl-row.drag{background:#fef3c7;color:#0f172a;border-color:#d97706;opacity:.7}
+.pl-row.before{box-shadow:0 -4px 0 #2563eb}
+.pl-row.after{box-shadow:0 4px 0 #2563eb}
+.pl-row.inside{background:#dbeafe;color:#0f172a;box-shadow:0 0 0 3px #2563eb}
 .pl-main{flex:1;min-width:0;padding:4px 0 4px 10px}
 .pl-field textarea:not(:focus){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pl-field{display:flex;gap:4px;font-size:13px;font-weight:bold;line-height:1.8}
 .pl-field textarea{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:16px/1.5 sans-serif;resize:none;overflow:hidden;padding:0;margin:0;box-sizing:border-box}
 .pl-del{border:0;background:transparent;color:#94a3b8;font-size:18px;padding:0 10px;cursor:pointer}
-.pl-add{margin:8px 12px 12px;padding:8px;cursor:pointer}
 @media print{#plotBack{display:none}}`;
   document.head.appendChild(style);
 
