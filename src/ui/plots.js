@@ -171,8 +171,8 @@
       };
     }
 
-    function addTo(target, node, dirId) {
-      target.push(node);
+    function addTo(target, node, dirId, at = target.length) {
+      target.splice(at, 0, node);
       if (dirId) { closed.delete(dirId); keepFolded(closed); }
       save();
       draw();
@@ -214,13 +214,6 @@
           main.append(field(node, 't', 1, '', '章・節の名前'));
           row.append(main, del, toggle);
           if (!isClosed) {
-            const tools = el('div', 'pl-tools');
-            const d2 = el('button', '', '＋ 節');
-            const c2 = el('button', '', '＋ 展開');
-            d2.onclick = () => addTo(node.k, newDir(), node.id);
-            c2.onclick = () => addTo(node.k, { t: '', c: '' }, node.id);
-            tools.append(d2, c2);
-            main.appendChild(tools);
             if (node.k.length) {
               const kids = el('div', 'pl-kids');
               wrap.appendChild(kids);
@@ -229,6 +222,20 @@
           }
         }
         draggable(row, node, nodes);
+
+        // 矢印と追加ボタン。(新)=同じ階層の次へ、(中)=章・節の中の先頭へ
+        const gap = el('div', 'pl-gap');
+        const btns = el('div', 'pl-gap-btns');
+        const button = (label, fn) => { const b = el('button', '', label); b.onclick = fn; btns.appendChild(b); };
+        const after = () => nodes.indexOf(node) + 1;
+        button('+節(新)', () => addTo(nodes, newDir(), null, after()));
+        button('+展開(新)', () => addTo(nodes, { t: '', c: '' }, null, after()));
+        if (node.k) {
+          button('+節(中)', () => addTo(node.k, newDir(), node.id, 0));
+          button('+展開(中)', () => addTo(node.k, { t: '', c: '' }, node.id, 0));
+        }
+        gap.append(el('span', 'pl-arrow', '↓'), btns);
+        row.after(gap);
       });
     }
 
@@ -236,6 +243,7 @@
       const top = body.scrollTop;
       body.textContent = '';
       render(list, body);
+      [...body.querySelectorAll('.pl-gap')].pop()?.classList.add('end');
       growAll();
       body.scrollTop = top;
     }
@@ -298,17 +306,15 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-body>.pl-node>.pl-row{border-radius:0;border-left:0;border-right:0}
 .pl-row{display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;-webkit-touch-callout:none}
 .pl-row :not(textarea){-webkit-user-select:none;user-select:none}
-.pl-row{position:relative;margin-top:26px}
-.pl-row::before{content:'↓';position:absolute;right:calc(50vw - 11.5px);width:20px;text-align:center;top:-25px;font-size:18px;line-height:24px;color:#64748b}
-.pl-body>.pl-node:first-child>.pl-row{margin-top:0}
-.pl-body>.pl-node:first-child>.pl-row::before{content:none}
+body .pl-gap{position:relative;display:flex;justify-content:flex-end;align-items:center;min-height:34px;padding:3px 0;-webkit-user-select:none;user-select:none}
+.pl-arrow{position:absolute;right:calc(50vw - 10px);width:20px;text-align:center;font-size:18px;color:#64748b}
+.pl-gap.end .pl-arrow{visibility:hidden}
+.pl-gap-btns{display:flex;flex-wrap:wrap;gap:4px;width:calc(50vw - 14px)}
+.pl-gap-btns button{font-size:11px;padding:3px 5px;white-space:nowrap;cursor:pointer}
+.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
 .pl-dir{background:var(--dir-bg);border-color:var(--dir-line);color:#0f172a;align-items:center}
 .pl-card{background:#fff;color:#0f172a}
-.pl-body>.pl-node>.pl-row::before{right:calc(50vw - 10px)}
 .pl-kids{padding-left:18px}
-.pl-tools,.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
-.pl-tools{padding-top:4px}
-.pl-tools button{font-size:12px;padding:4px 10px}
 .pl-foot{padding:8px 12px 12px}
 .pl-foot button{flex:1;padding:8px;white-space:nowrap}
 .pl-toggle{border:0;background:transparent;color:inherit;padding:0 10px;align-self:stretch}
