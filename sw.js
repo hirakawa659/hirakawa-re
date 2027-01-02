@@ -1,4 +1,4 @@
-const CACHE_NAME = 'novel-editor-v13';
+const CACHE_NAME = 'novel-editor-v15';
 const ASSETS = [
   '/',
   '/index.html',
@@ -18,6 +18,7 @@ const ASSETS = [
   '/src/management/trash.js',
   '/src/ui/dialogs.js',
   '/src/ui/itemMemos.js',
+  '/src/ui/plots.js',
   '/src/ui/settings.js',
   '/src/utils/dom.js',
   '/src/utils/text.js',
