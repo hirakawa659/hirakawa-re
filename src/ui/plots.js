@@ -10,6 +10,8 @@
   // 展開は {t, c}、章・節は {t, id, k:[中身]}
   const copy = (x) => (x.k ? { t: x.t || '', id: x.id, k: x.k.map(copy) } : { t: x.t || '', c: x.c || '' });
   const cards = (id, i) => (read(id)[i] || []).map(copy);
+  const RAINBOW = [['#fee2e2', '#ef4444'], ['#ffedd5', '#f97316'], ['#fef9c3', '#eab308'], ['#dcfce7', '#22c55e'],
+    ['#dbeafe', '#3b82f6'], ['#e0e7ff', '#4f46e5'], ['#f3e8ff', '#a855f7']];
   const FOLD = 'plot_collapsed';
   const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD)) || []); } catch { return new Set(); } };
   const keepFolded = (set) => { try { localStorage.setItem(FOLD, JSON.stringify([...set])); } catch { /* 保存できなくても動作は続ける */ } };
@@ -176,11 +178,17 @@
       draw();
     }
 
-    function render(nodes, parent) {
+    function render(nodes, parent, depth = 0) {
       nodes.forEach((node) => {
         const wrap = el('div', 'pl-node');
         const row = el('div', 'pl-row ' + (node.k ? 'pl-dir' : 'pl-card'));
         row.node = node;
+        if (node.k) {
+          // 階層ごとの色：赤→橙→黄→緑→青→藍→紫（8段目から赤に戻る）
+          const [bg, line] = RAINBOW[depth % RAINBOW.length];
+          row.style.setProperty('--dir-bg', bg);
+          row.style.setProperty('--dir-line', line);
+        }
         row.siblings = nodes;
         const del = el('button', 'pl-del', '×');
         del.onclick = () => {
@@ -216,7 +224,7 @@
             if (node.k.length) {
               const kids = el('div', 'pl-kids');
               wrap.appendChild(kids);
-              render(node.k, kids);
+              render(node.k, kids, depth + 1);
             }
           }
         }
@@ -291,10 +299,12 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-row{display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;-webkit-touch-callout:none}
 .pl-row :not(textarea){-webkit-user-select:none;user-select:none}
 .pl-row{position:relative;margin-top:26px}
-.pl-row::before{content:'↓';position:absolute;left:50%;top:-25px;font-size:18px;line-height:24px;color:#64748b}
+.pl-row::before{content:'↓';position:absolute;right:calc(50vw - 11.5px);width:20px;text-align:center;top:-25px;font-size:18px;line-height:24px;color:#64748b}
 .pl-body>.pl-node:first-child>.pl-row{margin-top:0}
 .pl-body>.pl-node:first-child>.pl-row::before{content:none}
-.pl-dir{background:rgba(100,116,139,.14);align-items:center}
+.pl-dir{background:var(--dir-bg);border-color:var(--dir-line);color:#0f172a;align-items:center}
+.pl-card{background:#fff;color:#0f172a}
+.pl-body>.pl-node>.pl-row::before{right:calc(50vw - 10px)}
 .pl-kids{padding-left:18px}
 .pl-tools,.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
 .pl-tools{padding-top:4px}
