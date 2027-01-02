@@ -290,10 +290,12 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-body>.pl-node>.pl-row{border-radius:0;border-left:0;border-right:0}
 .pl-row{display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;-webkit-touch-callout:none}
 .pl-row :not(textarea){-webkit-user-select:none;user-select:none}
-.pl-node{position:relative;margin-bottom:26px}
-.pl-node:has(+ .pl-node)>.pl-card::after{content:'↓';position:absolute;left:50%;bottom:-25px;font-size:18px;line-height:24px;color:#64748b}
+.pl-row{position:relative;margin-top:26px}
+.pl-row::before{content:'↓';position:absolute;left:50%;top:-25px;font-size:18px;line-height:24px;color:#64748b}
+.pl-body>.pl-node:first-child>.pl-row{margin-top:0}
+.pl-body>.pl-node:first-child>.pl-row::before{content:none}
 .pl-dir{background:rgba(100,116,139,.14);align-items:center}
-.pl-kids{margin:8px 0 0 9px;padding-left:10px;border-left:2px solid #94a3b8}
+.pl-kids{padding-left:18px}
 .pl-tools,.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
 .pl-tools{padding-top:4px}
 .pl-tools button{font-size:12px;padding:4px 10px}
