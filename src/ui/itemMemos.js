@@ -155,13 +155,13 @@
 .item-memo-btn{font-size:11px;font-weight:600;line-height:1.2;padding:3px 7px;margin:0;border:1px solid var(--sidebar-border,#cbd5e1);border-radius:6px;background:transparent;color:#64748b;cursor:pointer;box-shadow:none;white-space:nowrap;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .item-memo-btn.filled{background:#fef3c7;border-color:#d97706;color:#92400e}
 .item-memo-btn.on{outline:2px solid #d97706;outline-offset:0}
-#itemMemoBack{position:fixed;left:0;right:0;top:0;height:100%;z-index:100000;background:rgba(15,23,42,.35);display:flex;justify-content:center;align-items:center;padding:10px;box-sizing:border-box}
-#itemMemoPanel{width:min(720px,100%);height:100%;display:flex;flex-direction:column;background:var(--paper-bg,#fff);color:var(--text-color,#0f172a);border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+#itemMemoBack{position:fixed;left:0;right:0;top:0;height:100%;z-index:100000;display:flex;background:var(--paper-bg,#fff)}
+#itemMemoPanel{width:100%;min-width:0;height:100%;display:flex;flex-direction:column;background:var(--paper-bg,#fff);color:var(--text-color,#0f172a);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}
 #itemMemoPanel .im-head{display:flex;align-items:center;gap:8px;padding:8px 12px}
 #itemMemoPanel .im-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold;font-size:14px}
 #itemMemoPanel .im-close{font-size:13px;padding:5px 12px;cursor:pointer}
 #itemMemoPanel .im-tabs{display:flex;gap:6px;padding:0 12px 8px;border-bottom:1px solid var(--sidebar-border,#cbd5e1)}
-#itemMemoPanel textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;border:0;outline:0;resize:none;padding:12px 16px;font:16px/1.75 inherit;font-family:inherit;background:transparent;color:inherit}
+#itemMemoPanel textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;border:0;outline:0;resize:none;padding:12px 16px;font-size:18px;line-height:1.75;font-family:inherit;background:transparent;color:inherit}
 @media print{#itemMemoBack{display:none}}`;
   document.head.appendChild(style);
 
