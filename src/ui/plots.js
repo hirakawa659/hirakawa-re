@@ -74,22 +74,29 @@
 
     function field(card, key, tag, label) {
       const wrap = el('label', 'pl-field', label);
-      const input = el(tag);
+      const input = el('textarea');
       input.value = card[key];
-      if (tag === 'textarea') input.rows = 2;
-      input.oninput = () => { card[key] = input.value; save(); };
+      input.rows = tag;
+      input.oninput = () => { card[key] = input.value; grow(input); save(); };
       wrap.appendChild(input);
       return wrap;
+    }
+
+    // 入力欄を文字量に合わせた高さにする
+    function grow(area) {
+      const top = body.scrollTop;
+      area.style.height = 'auto';
+      area.style.height = area.scrollHeight + 'px';
+      body.scrollTop = top;
     }
 
     function draw() {
       body.textContent = '';
       list.forEach((card) => {
         const box = el('div', 'pl-card');
-        const grip = el('div', 'pl-grip', '☰');
         const main = el('div', 'pl-main');
         const del = el('button', 'pl-del', '×');
-        main.append(field(card, 't', 'input', '展開：'), field(card, 'c', 'textarea', '内容：'));
+        main.append(field(card, 't', 1, '展開：'), field(card, 'c', 2, '内容：'));
         del.onclick = () => {
           if ((card.t || card.c) && !confirm('この展開を削除しますか？')) return;
           list.splice(list.indexOf(card), 1);
@@ -97,7 +104,7 @@
           write(id, index, list); base = JSON.stringify(list); draw();
         };
 
-        // ☰ はすぐに、それ以外の場所は長押しで、つかんで上下に並び替え
+        // 長押しでつかんで上下に並び替え（入力中の欄は除く）
         let dragging = false;
         box.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
         box.oncontextmenu = (e) => { if (dragging) e.preventDefault(); };
@@ -148,17 +155,17 @@
           window.addEventListener('pointermove', move);
           window.addEventListener('pointerup', end);
           window.addEventListener('pointercancel', end);
-          if (t === grip) { ev.preventDefault(); start(); }
-          else wait = setTimeout(start, 350);
+          wait = setTimeout(start, 350);
         };
         box.card = card;
-        box.append(grip, main, del);
+        box.append(main, del);
         body.appendChild(box);
       });
+      body.querySelectorAll('textarea').forEach(grow);
     }
 
     const vv = window.visualViewport;
-    const fit = () => { if (vv) { back.style.top = vv.offsetTop + 'px'; back.style.height = vv.height + 'px'; } };
+    const fit = () => { if (vv) { back.style.top = vv.offsetTop + 'px'; back.style.height = vv.height + 'px'; } body.querySelectorAll('textarea').forEach(grow); };
     add.onclick = () => {
       list.push({ t: '', c: '' }); save(); draw();
       body.scrollTop = body.scrollHeight;
@@ -210,14 +217,14 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-panel{width:min(640px,100%);display:flex;flex-direction:column;background:var(--paper-bg,#fff);color:var(--text-color,#0f172a);border-radius:12px;overflow:hidden}
 .pl-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--sidebar-border,#cbd5e1)}
 .pl-body{flex:1;min-height:0;overflow-y:auto;padding:12px}
-.pl-card{display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;position:relative;margin-bottom:26px;-webkit-touch-callout:none}
+.pl-card{flex-shrink:0;display:flex;align-items:stretch;border:1.5px solid #64748b;border-radius:6px;position:relative;margin-bottom:26px;-webkit-touch-callout:none}
 .pl-card :not(input):not(textarea){-webkit-user-select:none;user-select:none}
 .pl-card:not(:last-child)::after{content:'↓';position:absolute;left:50%;bottom:-25px;font-size:18px;line-height:24px;color:#64748b}
 .pl-card.drag{background:#fef3c7;border-color:#d97706}
-.pl-grip{display:flex;align-items:center;padding:0 12px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:#64748b}
-.pl-main{flex:1;min-width:0;padding:4px 0}
+.pl-main{flex:1;min-width:0;padding:4px 0 4px 10px}
+.pl-field textarea:not(:focus){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pl-field{display:flex;gap:4px;font-size:13px;font-weight:bold;line-height:1.8}
-.pl-field input,.pl-field textarea{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:16px/1.5 sans-serif;resize:vertical}
+.pl-field textarea{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:16px/1.5 sans-serif;resize:none;overflow:hidden;padding:0;margin:0;box-sizing:border-box}
 .pl-del{border:0;background:transparent;color:#94a3b8;font-size:18px;padding:0 10px;cursor:pointer}
 .pl-add{margin:8px 12px 12px;padding:8px;cursor:pointer}
 @media print{#plotBack{display:none}}`;
