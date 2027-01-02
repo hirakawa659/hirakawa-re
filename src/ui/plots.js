@@ -204,18 +204,20 @@
             keepFolded(closed); draw();
           };
           main.append(field(node, 't', 1, '', '章・節の名前'));
-          row.append(toggle, main, del);
+          row.append(main, del, toggle);
           if (!isClosed) {
-            const kids = el('div', 'pl-kids');
-            wrap.appendChild(kids);
-            render(node.k, kids);
             const tools = el('div', 'pl-tools');
             const d2 = el('button', '', '＋ 節');
             const c2 = el('button', '', '＋ 展開');
             d2.onclick = () => addTo(node.k, newDir(), node.id);
             c2.onclick = () => addTo(node.k, { t: '', c: '' }, node.id);
             tools.append(d2, c2);
-            kids.appendChild(tools);
+            main.appendChild(tools);
+            if (node.k.length) {
+              const kids = el('div', 'pl-kids');
+              wrap.appendChild(kids);
+              render(node.k, kids);
+            }
           }
         }
         draggable(row, node, nodes);
@@ -292,6 +294,7 @@ body.memo-mode .plot-row,body.memo-mode #plotBack{display:none}
 .pl-dir{background:rgba(100,116,139,.14);align-items:center}
 .pl-kids{margin:8px 0 0 9px;padding-left:10px;border-left:2px solid #94a3b8}
 .pl-tools,.pl-foot{display:flex;gap:6px;flex-wrap:wrap}
+.pl-tools{padding-top:4px}
 .pl-tools button{font-size:12px;padding:4px 10px}
 .pl-foot{padding:8px 12px 12px}
 .pl-foot button{flex:1;padding:8px;white-space:nowrap}
