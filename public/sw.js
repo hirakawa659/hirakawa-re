@@ -1,4 +1,4 @@
-const CACHE_NAME = 'novel-editor-v23';
+const CACHE_NAME = 'novel-editor-v24';
 const ASSETS = [
   '/',
   '/index.html',
